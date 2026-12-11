@@ -119,6 +119,11 @@
             </div>
           </div>
 
+          <div id="editingMatchBanner" style="display: none; margin-bottom: 12px; padding: 10px 12px; border-radius: 10px; background: var(--accent-blue-dim); border: 1px solid rgba(59, 130, 246, 0.4); font-size: 0.84rem; justify-content: space-between; align-items: center; gap: 8px;">
+            <span id="editingMatchLabel">✏️ 기존 경기 수정 중</span>
+            <button type="button" class="btn btn-sm" id="btnCancelEditMatch">수정 취소</button>
+          </div>
+
           <div id="teamsOutputArea">
             <div class="empty-state">
               왼쪽에서 오늘 참석할 팀원(및 게스트)을 선택한 뒤<br />
@@ -141,8 +146,9 @@
             </div>
 
             <div class="form-row" style="margin-top: 12px;">
-              <input type="text" id="matchMemo" class="input" placeholder="메모 (예: 구장 컨디션, 특이사항 등)" style="flex: 1;" />
-              <button type="button" class="btn btn-primary" id="btnSaveMatch">💾 픽스 확정 및 기록 저장</button>
+              <input type="text" id="matchMemo" class="input" placeholder="메모 (예: 구장 컨디션, 특이사항 등)" style="flex: 1; min-width: 180px;" />
+              <button type="button" class="btn btn-gold" id="btnSaveFixedOnly" title="경기 전 팀 편성만 먼저 저장합니다">📌 팀 편성만 저장</button>
+              <button type="button" class="btn btn-primary" id="btnSaveMatch" title="스코어와 득점을 포함해 경기 결과를 저장합니다">💾 경기 결과 저장</button>
             </div>
           </div>
         </div>

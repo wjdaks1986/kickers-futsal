@@ -122,6 +122,7 @@
     guests: [], // { id, name, gradeId, score, isGuest: true }
     currentTeams: null, // [{ name, score, players }]
     currentGoals: {}, // { playerId: number }
+    editingMatchId: null,
     attendanceSearch: "",
     attendanceGrade: "ALL",
     statsSearch: "",
@@ -152,7 +153,11 @@
     teamScoreInputs: document.getElementById("teamScoreInputs"),
     goalPickerList: document.getElementById("goalPickerList"),
     matchMemo: document.getElementById("matchMemo"),
+    btnSaveFixedOnly: document.getElementById("btnSaveFixedOnly"),
     btnSaveMatch: document.getElementById("btnSaveMatch"),
+    editingMatchBanner: document.getElementById("editingMatchBanner"),
+    editingMatchLabel: document.getElementById("editingMatchLabel"),
+    btnCancelEditMatch: document.getElementById("btnCancelEditMatch"),
     historyList: document.getElementById("historyList"),
     historyCountBadge: document.getElementById("historyCountBadge"),
     memberCountBadge: document.getElementById("memberCountBadge"),
@@ -649,7 +654,7 @@
     }, "image/png");
   }
 
-  function saveCurrentMatch() {
+  function saveCurrentMatch(status = "completed") {
     if (!ui.currentTeams) return;
     const date = el.matchDate.value || getNextSaturday();
     const stadium = el.matchStadium.value.trim() || clubInfo.stadium;
@@ -662,7 +667,8 @@
     });
 
     const matchRecord = {
-      id: `match-${Date.now()}`,
+      id: ui.editingMatchId || `match-${Date.now()}`,
+      status,
       date,
       time: "06:00 - 08:00",
       stadium,
@@ -670,7 +676,7 @@
       memo,
       teams: ui.currentTeams.map(t => ({
         name: t.name,
-        score: Number(t.score) || 0,
+        score: status === "fixed" ? 0 : Number(t.score) || 0,
         players: t.players.map(p => ({
           id: p.id,
           name: p.name,
@@ -679,19 +685,87 @@
           isGuest: Boolean(p.isGuest)
         }))
       })),
-      goals
+      goals: status === "fixed" ? {} : goals
     };
 
-    persisted.matches.unshift(matchRecord);
+    if (ui.editingMatchId) {
+      const idx = persisted.matches.findIndex(m => m.id === ui.editingMatchId);
+      if (idx !== -1) {
+        persisted.matches[idx] = matchRecord;
+      } else {
+        persisted.matches.unshift(matchRecord);
+      }
+    } else {
+      persisted.matches.unshift(matchRecord);
+    }
     saveState();
 
     // Reset current builder draft
+    ui.editingMatchId = null;
     ui.currentTeams = null;
     ui.currentGoals = {};
     el.matchMemo.value = "";
+    el.editingMatchBanner.style.display = "none";
     renderTeams();
-    showToast("경기 픽스 및 기록이 저장되었습니다!");
+    showToast(
+      status === "fixed"
+        ? "팀 편성이 저장되었습니다! 경기 후 결과를 입력해 주세요."
+        : "경기 결과가 저장되었습니다!"
+    );
     switchTab("history");
+  }
+
+  function loadMatchForEdit(matchId) {
+    const match = persisted.matches.find(m => m.id === matchId);
+    if (!match) return;
+
+    ui.editingMatchId = match.id;
+    el.matchDate.value = match.date || getNextSaturday();
+    el.matchStadium.value = match.stadium || clubInfo.stadium;
+    el.matchMemo.value = match.memo || "";
+
+    ui.teamCount = match.teamCount || match.teams.length || 2;
+    el.teamCountToggle.querySelectorAll("button").forEach(b => {
+      b.classList.toggle("active", Number(b.dataset.count) === ui.teamCount);
+    });
+
+    ui.selectedMemberIds.clear();
+    ui.guests = [];
+    match.teams.forEach(t => {
+      t.players.forEach(p => {
+        if (p.isGuest) {
+          ui.guests.push({ ...p });
+        } else {
+          ui.selectedMemberIds.add(p.id);
+        }
+      });
+    });
+
+    ui.currentTeams = match.teams.map(t => ({
+      name: t.name,
+      score: Number(t.score) || 0,
+      players: t.players.map(p => ({ ...p }))
+    }));
+    ui.currentGoals = { ...(match.goals || {}) };
+
+    el.editingMatchLabel.textContent = `✏️ ${match.date} 경기 편성/결과 수정 중`;
+    el.editingMatchBanner.style.display = "flex";
+
+    renderAttendance();
+    renderGuests();
+    renderTeams();
+    switchTab("builder");
+    showToast("경기 편성을 불러왔습니다. 수정 후 저장해 주세요.");
+  }
+
+  function cancelEditMatch() {
+    ui.editingMatchId = null;
+    ui.currentTeams = null;
+    ui.currentGoals = {};
+    el.matchMemo.value = "";
+    el.editingMatchBanner.style.display = "none";
+    renderTeams();
+    showToast("수정을 취소했습니다.");
   }
 
   // Render History Tab
@@ -755,36 +829,51 @@
           })
           .join("");
 
+        const isFixed = match.status === "fixed";
+        const statusBadge = isFixed
+          ? `<span class="guest-tag" style="padding: 2px 8px; font-size: 0.72rem;">⏳ 팀 픽스 (결과 대기)</span>`
+          : `<span class="brand-badge">✅ 경기 완료</span>`;
+
         return `
         <div class="history-card">
           <div class="history-head">
             <div>
               <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
                 <strong style="font-size: 1.05rem;">📅 ${escapeHtml(match.date)}</strong>
+                ${statusBadge}
                 <span class="brand-badge">${match.teamCount}팀 운영</span>
                 <span style="font-size: 0.82rem; color: var(--text-secondary);">📍 ${escapeHtml(match.stadium)} (${escapeHtml(match.time)}) · 총 ${totalParticipants}명</span>
               </div>
               ${match.memo ? `<div style="font-size: 0.8rem; color: var(--text-secondary); margin-top: 4px;">📝 ${escapeHtml(match.memo)}</div>` : ""}
             </div>
-            ${ui.isAdmin ? `<button type="button" class="btn btn-danger btn-sm" data-delete-match="${escapeHtml(match.id)}">삭제</button>` : ""}
+            ${
+              ui.isAdmin
+                ? `<div style="display: flex; gap: 6px; flex-wrap: wrap;">
+                    <button type="button" class="btn btn-gold btn-sm" data-edit-match="${escapeHtml(match.id)}">✏️ ${isFixed ? "결과 입력 / 수정" : "편성/결과 수정"}</button>
+                    <button type="button" class="btn btn-danger btn-sm" data-delete-match="${escapeHtml(match.id)}">삭제</button>
+                  </div>`
+                : ""
+            }
           </div>
           <div class="history-teams">${teamsHtml}</div>
           <div style="margin-top: 10px; font-size: 0.82rem; color: var(--text-secondary);">
-            ⚽ <strong>득점자:</strong> ${goalSummary}
+            ⚽ <strong>득점자:</strong> ${isFixed ? "경기 진행 후 결과를 입력해 주세요." : goalSummary}
           </div>
         </div>`;
       })
       .join("");
   }
 
-  // Compute Stats across all matches
+  // Compute Stats across all matches (completed matches only)
   function computeMemberStats() {
     const stats = {};
     persisted.members.forEach(m => {
       stats[m.id] = { apps: 0, goals: 0, lastDate: "-" };
     });
 
-    const sortedMatches = [...persisted.matches].sort((a, b) => a.date.localeCompare(b.date));
+    const sortedMatches = [...persisted.matches]
+      .filter(m => m.status !== "fixed")
+      .sort((a, b) => a.date.localeCompare(b.date));
     sortedMatches.forEach(match => {
       const attended = new Set();
       match.teams.forEach(t => {
@@ -995,7 +1084,9 @@
     el.btnShuffle.addEventListener("click", () => runBalance(true));
     el.btnCopyKakao.addEventListener("click", copyKakaoFormat);
     el.btnExportImage.addEventListener("click", exportTeamsImage);
-    el.btnSaveMatch.addEventListener("click", saveCurrentMatch);
+    el.btnSaveFixedOnly.addEventListener("click", () => saveCurrentMatch("fixed"));
+    el.btnSaveMatch.addEventListener("click", () => saveCurrentMatch("completed"));
+    el.btnCancelEditMatch.addEventListener("click", cancelEditMatch);
 
     // Move player between teams & goal buttons
     el.teamsOutputArea.addEventListener("click", e => {
@@ -1092,6 +1183,11 @@
     });
 
     el.historyList.addEventListener("click", e => {
+      const editBtn = e.target.closest("[data-edit-match]");
+      if (editBtn) {
+        loadMatchForEdit(editBtn.dataset.editMatch);
+        return;
+      }
       const delBtn = e.target.closest("[data-delete-match]");
       if (!delBtn) return;
       const matchId = delBtn.dataset.deleteMatch;
