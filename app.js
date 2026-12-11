@@ -471,21 +471,22 @@
       .join("");
   }
 
-  function copyKakaoFormat() {
-    if (!ui.currentTeams) return;
-    const date = el.matchDate.value || getNextSaturday();
-    const stadium = el.matchStadium.value.trim() || clubInfo.stadium;
+  function copyMatchText(matchObj) {
+    if (!matchObj || !matchObj.teams || matchObj.teams.length === 0) return;
+    const date = matchObj.date || getNextSaturday();
+    const stadium = matchObj.stadium || clubInfo.stadium;
+    const isCompleted = matchObj.status === "completed";
     const lines = [
-      `⚽ [kickers] ${date} 풋살 팀 편성`,
+      `⚽ [kickers] ${date} 풋살 팀 편성${isCompleted ? " 및 결과" : ""}`,
       `📍 구장: ${stadium} (06:00 - 08:00)`,
       ""
     ];
 
-    ui.currentTeams.forEach(t => {
-      const names = t.players
-        .map(p => `${p.name}${p.isGuest ? "(게)" : ""}`)
-        .join(", ");
-      lines.push(`▶ ${t.name} (${t.players.length}명)`);
+    matchObj.teams.forEach(t => {
+      const sorted = [...t.players].sort((a, b) => a.name.localeCompare(b.name, "ko"));
+      const names = sorted.map(p => `${p.name}${p.isGuest ? "(게)" : ""}`).join(", ");
+      const scoreText = isCompleted ? ` · ${Number(t.score) || 0}골` : "";
+      lines.push(`▶ ${t.name} (${t.players.length}명${scoreText})`);
       lines.push(`   ${names}`);
       lines.push("");
     });
@@ -499,6 +500,16 @@
     } else {
       fallbackCopy(text);
     }
+  }
+
+  function copyKakaoFormat() {
+    if (!ui.currentTeams) return;
+    copyMatchText({
+      date: el.matchDate.value || getNextSaturday(),
+      stadium: el.matchStadium.value.trim() || clubInfo.stadium,
+      teams: ui.currentTeams,
+      status: "fixed"
+    });
   }
 
   function fallbackCopy(text) {
@@ -521,14 +532,16 @@
     ctx.closePath();
   }
 
-  function exportTeamsImage() {
-    if (!ui.currentTeams || ui.currentTeams.length === 0) return;
+  function exportMatchImage(matchObj) {
+    if (!matchObj || !matchObj.teams || matchObj.teams.length === 0) return;
 
-    const date = el.matchDate.value || getNextSaturday();
-    const stadium = el.matchStadium.value.trim() || clubInfo.stadium;
-    const teamCount = ui.currentTeams.length;
-    const totalPlayers = ui.currentTeams.reduce((s, t) => s + t.players.length, 0);
-    const maxPlayers = Math.max(...ui.currentTeams.map(t => t.players.length), 1);
+    const teams = matchObj.teams;
+    const date = matchObj.date || getNextSaturday();
+    const stadium = matchObj.stadium || clubInfo.stadium;
+    const isCompleted = matchObj.status === "completed";
+    const teamCount = teams.length;
+    const totalPlayers = teams.reduce((s, t) => s + t.players.length, 0);
+    const maxPlayers = Math.max(...teams.map(t => t.players.length), 1);
 
     const pad = 32;
     const headerH = 104;
@@ -571,7 +584,7 @@
     const teamColors = ["#10b981", "#3b82f6", "#f59e0b"];
     const startY = pad + headerH;
 
-    ui.currentTeams.forEach((team, idx) => {
+    teams.forEach((team, idx) => {
       const x = pad + idx * (colW + colGap);
       const accent = teamColors[idx] || "#10b981";
 
@@ -591,16 +604,16 @@
       ctx.fillRect(x, startY, colW, 6);
       ctx.restore();
 
-      // Team name & count
+      // Team name & count (+ score if completed)
       ctx.fillStyle = "#f8fafc";
       ctx.font = "800 18px Pretendard, 'Noto Sans KR', sans-serif";
       ctx.fillText(team.name, x + 16, startY + 34);
 
       ctx.fillStyle = accent;
       ctx.font = "700 15px Pretendard, 'Noto Sans KR', sans-serif";
-      const countText = `${team.players.length}명`;
-      const countW = ctx.measureText(countText).width;
-      ctx.fillText(countText, x + colW - 16 - countW, startY + 34);
+      const rightLabel = isCompleted ? `${team.players.length}명 · ${Number(team.score) || 0}골` : `${team.players.length}명`;
+      const rightW = ctx.measureText(rightLabel).width;
+      ctx.fillText(rightLabel, x + colW - 16 - rightW, startY + 34);
 
       // Divider
       ctx.strokeStyle = "#263447";
@@ -652,6 +665,16 @@
       URL.revokeObjectURL(url);
       showToast("팀 편성 이미지를 저장했습니다! 카톡방에 올려보세요.");
     }, "image/png");
+  }
+
+  function exportTeamsImage() {
+    if (!ui.currentTeams || ui.currentTeams.length === 0) return;
+    exportMatchImage({
+      date: el.matchDate.value || getNextSaturday(),
+      stadium: el.matchStadium.value.trim() || clubInfo.stadium,
+      teams: ui.currentTeams,
+      status: "fixed"
+    });
   }
 
   function saveCurrentMatch(status = "completed") {
@@ -846,14 +869,16 @@
               </div>
               ${match.memo ? `<div style="font-size: 0.8rem; color: var(--text-secondary); margin-top: 4px;">📝 ${escapeHtml(match.memo)}</div>` : ""}
             </div>
-            ${
-              ui.isAdmin
-                ? `<div style="display: flex; gap: 6px; flex-wrap: wrap;">
-                    <button type="button" class="btn btn-gold btn-sm" data-edit-match="${escapeHtml(match.id)}">✏️ ${isFixed ? "결과 입력 / 수정" : "편성/결과 수정"}</button>
-                    <button type="button" class="btn btn-danger btn-sm" data-delete-match="${escapeHtml(match.id)}">삭제</button>
-                  </div>`
-                : ""
-            }
+            <div style="display: flex; gap: 6px; flex-wrap: wrap;">
+              <button type="button" class="btn btn-gold btn-sm" data-export-match="${escapeHtml(match.id)}">🖼️ 이미지 저장</button>
+              <button type="button" class="btn btn-sm" data-copy-match="${escapeHtml(match.id)}">📋 텍스트 복사</button>
+              ${
+                ui.isAdmin
+                  ? `<button type="button" class="btn btn-sm" data-edit-match="${escapeHtml(match.id)}">✏️ ${isFixed ? "결과 입력 / 수정" : "편성/결과 수정"}</button>
+                     <button type="button" class="btn btn-danger btn-sm" data-delete-match="${escapeHtml(match.id)}">삭제</button>`
+                  : ""
+              }
+            </div>
           </div>
           <div class="history-teams">${teamsHtml}</div>
           <div style="margin-top: 10px; font-size: 0.82rem; color: var(--text-secondary);">
@@ -1183,6 +1208,18 @@
     });
 
     el.historyList.addEventListener("click", e => {
+      const exportBtn = e.target.closest("[data-export-match]");
+      if (exportBtn) {
+        const m = persisted.matches.find(x => x.id === exportBtn.dataset.exportMatch);
+        if (m) exportMatchImage(m);
+        return;
+      }
+      const copyBtn = e.target.closest("[data-copy-match]");
+      if (copyBtn) {
+        const m = persisted.matches.find(x => x.id === copyBtn.dataset.copyMatch);
+        if (m) copyMatchText(m);
+        return;
+      }
       const editBtn = e.target.closest("[data-edit-match]");
       if (editBtn) {
         loadMatchForEdit(editBtn.dataset.editMatch);
