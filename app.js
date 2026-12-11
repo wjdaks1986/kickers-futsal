@@ -146,6 +146,7 @@
     btnAddGuest: document.getElementById("btnAddGuest"),
     guestList: document.getElementById("guestList"),
     teamsOutputArea: document.getElementById("teamsOutputArea"),
+    btnExportImage: document.getElementById("btnExportImage"),
     btnCopyKakao: document.getElementById("btnCopyKakao"),
     fixPanel: document.getElementById("fixPanel"),
     teamScoreInputs: document.getElementById("teamScoreInputs"),
@@ -246,14 +247,16 @@
     const query = ui.attendanceSearch.trim().toLowerCase();
     const gradeFilter = ui.attendanceGrade;
 
-    const filtered = persisted.members.filter(m => {
-      const matchName =
-        !query ||
-        m.name.toLowerCase().includes(query) ||
-        (m.role && m.role.toLowerCase().includes(query));
-      const matchGrade = gradeFilter === "ALL" || m.gradeId === gradeFilter;
-      return matchName && matchGrade;
-    });
+    const filtered = persisted.members
+      .filter(m => {
+        const matchName =
+          !query ||
+          m.name.toLowerCase().includes(query) ||
+          (m.role && m.role.toLowerCase().includes(query));
+        const matchGrade = gradeFilter === "ALL" || m.gradeId === gradeFilter;
+        return matchName && matchGrade;
+      })
+      .sort((a, b) => a.name.localeCompare(b.name, "ko"));
 
     el.attendanceGrid.innerHTML = filtered
       .map(m => {
@@ -343,12 +346,19 @@
       el.fixPanel.style.display = "none";
       el.btnShuffle.disabled = true;
       el.btnCopyKakao.disabled = true;
+      el.btnExportImage.disabled = true;
       return;
     }
 
     el.btnShuffle.disabled = false;
     el.btnCopyKakao.disabled = false;
+    el.btnExportImage.disabled = false;
     el.fixPanel.style.display = ui.isAdmin ? "block" : "none";
+
+    // 팀 내부 선수 목록 가나다순 유지
+    ui.currentTeams.forEach(t => {
+      t.players.sort((a, b) => a.name.localeCompare(b.name, "ko"));
+    });
 
     const spreadInfo = window.TeamBalancer.calcSpread(ui.currentTeams);
     const qualityLabel =
@@ -494,6 +504,149 @@
     document.execCommand("copy");
     document.body.removeChild(ta);
     showToast("카톡 공유용 팀 편성이 복사되었습니다!");
+  }
+
+  function drawRoundedRect(ctx, x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.arcTo(x + w, y, x + w, y + h, r);
+    ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r);
+    ctx.arcTo(x, y, x + w, y, r);
+    ctx.closePath();
+  }
+
+  function exportTeamsImage() {
+    if (!ui.currentTeams || ui.currentTeams.length === 0) return;
+
+    const date = el.matchDate.value || getNextSaturday();
+    const stadium = el.matchStadium.value.trim() || clubInfo.stadium;
+    const teamCount = ui.currentTeams.length;
+    const totalPlayers = ui.currentTeams.reduce((s, t) => s + t.players.length, 0);
+    const maxPlayers = Math.max(...ui.currentTeams.map(t => t.players.length), 1);
+
+    const pad = 32;
+    const headerH = 104;
+    const colGap = 18;
+    const colW = teamCount === 2 ? 320 : 250;
+    const width = pad * 2 + colW * teamCount + colGap * (teamCount - 1);
+    const rowH = 38;
+    const cardHeadH = 54;
+    const cardH = cardHeadH + maxPlayers * rowH + 20;
+    const footerH = 36;
+    const height = pad + headerH + cardH + footerH + 16;
+
+    const scale = 2;
+    const canvas = document.createElement("canvas");
+    canvas.width = width * scale;
+    canvas.height = height * scale;
+    const ctx = canvas.getContext("2d");
+    ctx.scale(scale, scale);
+
+    // Background
+    const bgGrad = ctx.createLinearGradient(0, 0, width, height);
+    bgGrad.addColorStop(0, "#0b1118");
+    bgGrad.addColorStop(1, "#0f1e1b");
+    ctx.fillStyle = bgGrad;
+    ctx.fillRect(0, 0, width, height);
+
+    // Header Title
+    ctx.fillStyle = "#10b981";
+    ctx.font = "800 26px Pretendard, 'Noto Sans KR', sans-serif";
+    ctx.fillText("⚽ kickers FUTSAL", pad, pad + 28);
+
+    ctx.fillStyle = "#f1f5f9";
+    ctx.font = "700 17px Pretendard, 'Noto Sans KR', sans-serif";
+    ctx.fillText(`${date} (06:00 - 08:00)`, pad, pad + 60);
+
+    ctx.fillStyle = "#94a3b8";
+    ctx.font = "500 14px Pretendard, 'Noto Sans KR', sans-serif";
+    ctx.fillText(`📍 ${stadium}  ·  총 ${totalPlayers}명 (${teamCount}팀)`, pad, pad + 84);
+
+    const teamColors = ["#10b981", "#3b82f6", "#f59e0b"];
+    const startY = pad + headerH;
+
+    ui.currentTeams.forEach((team, idx) => {
+      const x = pad + idx * (colW + colGap);
+      const accent = teamColors[idx] || "#10b981";
+
+      // Card container
+      drawRoundedRect(ctx, x, startY, colW, cardH, 14);
+      ctx.fillStyle = "#16202d";
+      ctx.fill();
+      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = "#263447";
+      ctx.stroke();
+
+      // Top accent bar
+      ctx.save();
+      drawRoundedRect(ctx, x, startY, colW, cardH, 14);
+      ctx.clip();
+      ctx.fillStyle = accent;
+      ctx.fillRect(x, startY, colW, 6);
+      ctx.restore();
+
+      // Team name & count
+      ctx.fillStyle = "#f8fafc";
+      ctx.font = "800 18px Pretendard, 'Noto Sans KR', sans-serif";
+      ctx.fillText(team.name, x + 16, startY + 34);
+
+      ctx.fillStyle = accent;
+      ctx.font = "700 15px Pretendard, 'Noto Sans KR', sans-serif";
+      const countText = `${team.players.length}명`;
+      const countW = ctx.measureText(countText).width;
+      ctx.fillText(countText, x + colW - 16 - countW, startY + 34);
+
+      // Divider
+      ctx.strokeStyle = "#263447";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(x + 14, startY + cardHeadH - 6);
+      ctx.lineTo(x + colW - 14, startY + cardHeadH - 6);
+      ctx.stroke();
+
+      // Players (가나다순)
+      const sortedPlayers = [...team.players].sort((a, b) => a.name.localeCompare(b.name, "ko"));
+      sortedPlayers.forEach((p, pIdx) => {
+        const py = startY + cardHeadH + pIdx * rowH;
+
+        drawRoundedRect(ctx, x + 12, py + 4, colW - 24, rowH - 8, 8);
+        ctx.fillStyle = "#111924";
+        ctx.fill();
+
+        ctx.fillStyle = "#64748b";
+        ctx.font = "700 13px Pretendard, 'Noto Sans KR', sans-serif";
+        ctx.fillText(String(pIdx + 1), x + 24, py + 24);
+
+        ctx.fillStyle = "#f1f5f9";
+        ctx.font = "700 15px Pretendard, 'Noto Sans KR', sans-serif";
+        ctx.fillText(p.name, x + 46, py + 24);
+
+        if (p.isGuest) {
+          ctx.fillStyle = "#f59e0b";
+          ctx.font = "700 12px Pretendard, 'Noto Sans KR', sans-serif";
+          const gLabel = "게스트";
+          const gw = ctx.measureText(gLabel).width;
+          ctx.fillText(gLabel, x + colW - 24 - gw, py + 24);
+        }
+      });
+    });
+
+    // Footer
+    ctx.fillStyle = "#64748b";
+    ctx.font = "500 12px Pretendard, 'Noto Sans KR', sans-serif";
+    ctx.fillText("kickers Futsal Club · 매주 토요일 06:00-08:00 모란구장", pad, height - 16);
+
+    canvas.toBlob(blob => {
+      if (!blob) return;
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `kickers-팀편성-${date}.png`;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast("팀 편성 이미지를 저장했습니다! 카톡방에 올려보세요.");
+    }, "image/png");
   }
 
   function saveCurrentMatch() {
@@ -841,6 +994,7 @@
     el.btnBalance.addEventListener("click", () => runBalance(false));
     el.btnShuffle.addEventListener("click", () => runBalance(true));
     el.btnCopyKakao.addEventListener("click", copyKakaoFormat);
+    el.btnExportImage.addEventListener("click", exportTeamsImage);
     el.btnSaveMatch.addEventListener("click", saveCurrentMatch);
 
     // Move player between teams & goal buttons

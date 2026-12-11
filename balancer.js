@@ -101,9 +101,9 @@ window.TeamBalancer = (function () {
       }
     }
 
-    // 각 팀 내부도 점수 내림차순 정렬
+    // 각 팀 내부는 가나다순 정렬
     teams.forEach(t => {
-      t.players.sort((a, b) => b.score - a.score || a.name.localeCompare(b.name, "ko"));
+      t.players.sort((a, b) => a.name.localeCompare(b.name, "ko"));
     });
 
     return teams;
