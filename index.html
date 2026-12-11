@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>kickers 풋살팀 매니저 | 모란구장</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="app-header">
+    <div class="header-inner">
+      <div class="brand">
+        <div class="brand-logo">⚽</div>
+        <div>
+          <div class="brand-title">
+            kickers
+            <span class="brand-badge">FUTSAL CLUB</span>
+          </div>
+          <div class="brand-meta">매주 일요일 06:00 - 08:00 · 모란구장 · 정회원 <span id="headerMemberCount">32</span>명</div>
+        </div>
+      </div>
+
+      <div class="club-officers">
+        <div class="officer-pill">👑 회장 <strong>한진호</strong></div>
+        <div class="officer-pill">💼 총무 <strong>유효선</strong></div>
+        <div class="officer-pill shadow-vip">🕶️ 비선실세 <strong>바비</strong></div>
+        <button type="button" class="btn btn-sm" id="btnAdminAuth">🔒 관리자 로그인</button>
+      </div>
+    </div>
+  </header>
+
+  <nav class="nav-bar" aria-label="메인 탭">
+    <button class="nav-tab active" data-tab="builder">
+      ⚖️ 팀 편성 &amp; 픽스
+    </button>
+    <button class="nav-tab" data-tab="history">
+      📅 최근 풋살 기록 <span class="tab-count" id="historyCountBadge">0</span>
+    </button>
+    <button class="nav-tab" data-tab="stats">
+      📊 선수 통계 &amp; 명단 <span class="tab-count" id="memberCountBadge">32</span>
+    </button>
+  </nav>
+
+  <main class="main-container">
+    <!-- TAB 1: 팀 편성 & 픽스 -->
+    <section id="tab-builder" class="tab-panel active">
+      <div class="match-config">
+        <div class="config-group">
+          <label for="matchDate">경기 날짜</label>
+          <input type="date" id="matchDate" class="input" />
+        </div>
+        <div class="config-group">
+          <label for="matchStadium">구장</label>
+          <input type="text" id="matchStadium" class="input" value="모란구장" style="width: 130px;" />
+        </div>
+        <div class="config-group">
+          <label>팀 구성</label>
+          <div class="segmented" id="teamCountToggle">
+            <button type="button" data-count="2" class="active">2팀 (A vs B)</button>
+            <button type="button" data-count="3">3팀 (A vs B vs C)</button>
+          </div>
+        </div>
+        <div style="margin-left: auto; display: flex; gap: 8px; flex-wrap: wrap;" class="admin-only">
+          <button type="button" class="btn btn-primary" id="btnBalance">⚖️ 자동 밸런스 편성</button>
+          <button type="button" class="btn" id="btnShuffle" disabled>🔄 다른 조합</button>
+        </div>
+      </div>
+
+      <div id="memberModeNotice" class="card" style="margin-bottom: 16px; border-color: rgba(245, 158, 11, 0.35); background: var(--accent-gold-dim); padding: 12px 16px;">
+        <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; font-size: 0.86rem;">
+          <span>🔒 <strong>팀원 열람 모드</strong>입니다. 팀원들의 등급표와 점수는 비공개이며, 관리자 로그인 시 팀 편성 및 등급 확인이 가능합니다.</span>
+          <button type="button" class="btn btn-gold btn-sm" id="btnBannerAdminLogin">관리자 로그인</button>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <!-- Left: Attendance & Guest -->
+        <div class="card">
+          <div class="card-header">
+            <div class="card-title">
+              👥 참석자 선택
+              <span class="brand-badge" id="selectedCountBadge">0명 선택</span>
+            </div>
+            <div style="display: flex; gap: 6px;">
+              <button type="button" class="btn btn-sm" id="btnSelectAll">전체선택</button>
+              <button type="button" class="btn btn-sm" id="btnClearAll">선택해제</button>
+            </div>
+          </div>
+
+          <div class="roster-toolbar">
+            <input type="text" id="attendanceSearch" class="input" placeholder="이름 검색..." style="flex: 1; min-width: 120px;" />
+            <select id="attendanceGradeFilter" class="select admin-only">
+              <option value="ALL">전체 등급</option>
+            </select>
+          </div>
+
+          <div class="roster-grid" id="attendanceGrid"></div>
+
+          <!-- Guest Add -->
+          <div class="guest-box admin-only">
+            <div style="font-size: 0.86rem; font-weight: 700; margin-bottom: 8px;">🏃 게스트 추가 (당일 매치)</div>
+            <div class="form-row">
+              <input type="text" id="guestNameInput" class="input" placeholder="게스트 이름" style="flex: 1; min-width: 120px;" />
+              <select id="guestGradeSelect" class="select"></select>
+              <button type="button" class="btn btn-gold btn-sm" id="btnAddGuest">+ 게스트 추가</button>
+            </div>
+            <div id="guestList" style="display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px;"></div>
+          </div>
+        </div>
+
+        <!-- Right: Balanced Teams & Fix -->
+        <div class="card">
+          <div class="card-header">
+            <div class="card-title">🏟️ 밸런스 팀 편성 결과</div>
+            <button type="button" class="btn btn-sm" id="btnCopyKakao" disabled>📋 카톡 공유 복사</button>
+          </div>
+
+          <div id="teamsOutputArea">
+            <div class="empty-state">
+              왼쪽에서 오늘 참석할 팀원(및 게스트)을 선택한 뒤<br />
+              <strong>[⚖️ 자동 밸런스 편성]</strong> 버튼을 눌러주세요.
+            </div>
+          </div>
+
+          <!-- Fix & Record Match -->
+          <div class="fix-panel" id="fixPanel" style="display: none;">
+            <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;">
+              <strong style="font-size: 0.95rem;">✅ 경기 픽스 &amp; 결과 기록</strong>
+              <span style="font-size: 0.76rem; color: var(--text-secondary);">저장 시 최근 기록 및 개인 참여·득점 통계에 반영됩니다.</span>
+            </div>
+
+            <div class="score-inputs" id="teamScoreInputs"></div>
+
+            <div style="margin-top: 10px;">
+              <div style="font-size: 0.82rem; font-weight: 700; color: var(--text-secondary); margin-bottom: 4px;">⚽ 개인별 득점 기록 (클릭하여 +1 / -1)</div>
+              <div class="goal-picker" id="goalPickerList"></div>
+            </div>
+
+            <div class="form-row" style="margin-top: 12px;">
+              <input type="text" id="matchMemo" class="input" placeholder="메모 (예: 구장 컨디션, 특이사항 등)" style="flex: 1;" />
+              <button type="button" class="btn btn-primary" id="btnSaveMatch">💾 픽스 확정 및 기록 저장</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: 최근 풋살 기록 -->
+    <section id="tab-history" class="tab-panel">
+      <div class="card-header" style="margin-bottom: 14px;">
+        <div>
+          <h2 style="font-size: 1.15rem; font-weight: 800;">📅 최근 풋살 기록</h2>
+          <p style="font-size: 0.82rem; color: var(--text-secondary);">픽스되어 운영된 매치 내역과 팀별 스코어, 득점자 기록입니다.</p>
+        </div>
+      </div>
+      <div id="historyList" class="history-list"></div>
+    </section>
+
+    <!-- TAB 3: 선수 통계 & 명단 -->
+    <section id="tab-stats" class="tab-panel">
+      <div class="stats-highlights" id="statsHighlights"></div>
+
+      <div class="card admin-only" id="gradeLegendCard" style="margin-bottom: 18px;">
+        <div class="card-header">
+          <div class="card-title">🏅 8단계 등급표 (최상위 20점 기준)</div>
+          <span style="font-size: 0.78rem; color: var(--text-secondary);">팀 밸런싱 시 각 선수의 등급 점수를 합산하여 편차를 최소화합니다.</span>
+        </div>
+        <div class="grade-legend-grid" id="gradeLegendGrid"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <div class="card-title">📋 정회원 명단 &amp; 개인 누적 기록</div>
+          <div class="admin-only" style="display: flex; flex-wrap: wrap; gap: 8px;">
+            <button type="button" class="btn btn-primary btn-sm" id="btnNewMember">+ 정회원 추가</button>
+            <button type="button" class="btn btn-sm" id="btnExportData">⬇️ 백업(JSON)</button>
+            <label class="btn btn-sm" style="cursor: pointer;">
+              ⬆️ 복원(JSON)
+              <input type="file" id="importDataInput" accept=".json" style="display: none;" />
+            </label>
+            <button type="button" class="btn btn-danger btn-sm" id="btnResetData">초기화</button>
+          </div>
+        </div>
+
+        <div class="roster-toolbar">
+          <input type="text" id="statsSearch" class="input" placeholder="이름 또는 역할 검색..." style="flex: 1; min-width: 150px;" />
+          <select id="statsSort" class="select">
+            <option value="apps_desc">참여 횟수 많은순</option>
+            <option value="goals_desc">득점 많은순</option>
+            <option value="score_desc" class="admin-only-opt">등급 점수 높은순</option>
+            <option value="name_asc">이름 가나다순</option>
+          </select>
+        </div>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>이름</th>
+                <th>포지션</th>
+                <th class="admin-only-cell">등급 (점수)</th>
+                <th>참여 횟수</th>
+                <th>득점 횟수</th>
+                <th>경기당 득점</th>
+                <th>최근 참석일</th>
+                <th class="admin-only-cell">관리</th>
+              </tr>
+            </thead>
+            <tbody id="statsTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Member Edit Modal -->
+  <div class="modal-backdrop" id="memberModal">
+    <div class="modal">
+      <div class="modal-header">
+        <h3 id="memberModalTitle" style="font-size: 1.05rem; font-weight: 800;">선수 정보 수정</h3>
+        <button type="button" class="btn btn-sm" id="btnCloseModal">✕</button>
+      </div>
+      <form id="memberForm" style="display: flex; flex-direction: column; gap: 12px;">
+        <input type="hidden" id="editMemberId" />
+        <div>
+          <label style="display: block; font-size: 0.8rem; color: var(--text-secondary); margin-bottom: 4px;">이름</label>
+          <input type="text" id="editMemberName" class="input" required style="width: 100%;" />
+        </div>
+        <div>
+          <label style="display: block; font-size: 0.8rem; color: var(--text-secondary); margin-bottom: 4px;">등급 (8단계)</label>
+          <select id="editMemberGrade" class="select" style="width: 100%;"></select>
+        </div>
+        <div>
+          <label style="display: block; font-size: 0.8rem; color: var(--text-secondary); margin-bottom: 4px;">주 포지션</label>
+          <select id="editMemberPosition" class="select" style="width: 100%;">
+            <option value="PIVO">PIVO (공격수)</option>
+            <option value="ALA">ALA (측면/윙)</option>
+            <option value="FIXO">FIXO (수비수)</option>
+            <option value="GOLEIRO">GOLEIRO (골키퍼)</option>
+          </select>
+        </div>
+        <div>
+          <label style="display: block; font-size: 0.8rem; color: var(--text-secondary); margin-bottom: 4px;">역할 (선택)</label>
+          <input type="text" id="editMemberRole" class="input" placeholder="예: 회장, 총무, 비선실세" style="width: 100%;" />
+        </div>
+        <div style="display: flex; justify-content: space-between; gap: 8px; margin-top: 6px;">
+          <button type="button" class="btn btn-danger" id="btnDeleteMember">삭제</button>
+          <div style="display: flex; gap: 8px; margin-left: auto;">
+            <button type="button" class="btn" id="btnCancelModal">취소</button>
+            <button type="submit" class="btn btn-primary">저장</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Admin Login Modal -->
+  <div class="modal-backdrop" id="adminModal">
+    <div class="modal" style="max-width: 360px;">
+      <div class="modal-header">
+        <h3 style="font-size: 1.05rem; font-weight: 800;">🔒 관리자 로그인</h3>
+        <button type="button" class="btn btn-sm" id="btnCloseAdminModal">✕</button>
+      </div>
+      <form id="adminLoginForm" style="display: flex; flex-direction: column; gap: 12px;">
+        <p style="font-size: 0.84rem; color: var(--text-secondary);">
+          관리자 코드를 입력하면 팀원 등급표 확인, 팀 편성 및 명단 수정이 가능합니다.
+        </p>
+        <input type="password" inputmode="numeric" id="adminCodeInput" class="input" placeholder="관리자 코드 4자리 입력" autocomplete="off" required />
+        <div id="adminCodeError" style="font-size: 0.8rem; color: var(--accent-rose); display: none;">
+          관리자 코드가 올바르지 않습니다.
+        </div>
+        <div style="display: flex; justify-content: flex-end; gap: 8px;">
+          <button type="button" class="btn" id="btnCancelAdminModal">취소</button>
+          <button type="submit" class="btn btn-primary">로그인</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script src="data.js"></script>
+  <script src="balancer.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
