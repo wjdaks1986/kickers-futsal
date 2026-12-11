@@ -116,7 +116,7 @@
   // Runtime UI State
   const ui = {
     isAdmin: sessionStorage.getItem(ADMIN_SESSION_KEY) === "1",
-    activeTab: "builder",
+    activeTab: sessionStorage.getItem(ADMIN_SESSION_KEY) === "1" ? "builder" : "history",
     teamCount: 2,
     selectedMemberIds: new Set(),
     guests: [], // { id, name, gradeId, score, isGuest: true }
@@ -125,8 +125,7 @@
     editingMatchId: null,
     attendanceSearch: "",
     attendanceGrade: "ALL",
-    statsSearch: "",
-    statsSort: sessionStorage.getItem(ADMIN_SESSION_KEY) === "1" ? "score_desc" : "apps_desc"
+    statsSearch: ""
   };
 
   // DOM Elements
@@ -165,7 +164,6 @@
     statsHighlights: document.getElementById("statsHighlights"),
     gradeLegendGrid: document.getElementById("gradeLegendGrid"),
     statsSearch: document.getElementById("statsSearch"),
-    statsSort: document.getElementById("statsSort"),
     statsTableBody: document.getElementById("statsTableBody"),
     btnNewMember: document.getElementById("btnNewMember"),
     btnExportData: document.getElementById("btnExportData"),
@@ -971,12 +969,7 @@
           (m.role && m.role.toLowerCase().includes(query))
       );
 
-    list.sort((a, b) => {
-      if (ui.statsSort === "score_desc") return b.gradeScore - a.gradeScore || b.goals - a.goals;
-      if (ui.statsSort === "apps_desc") return b.apps - a.apps || b.goals - a.goals;
-      if (ui.statsSort === "goals_desc") return b.goals - a.goals || b.apps - a.apps;
-      return a.name.localeCompare(b.name, "ko");
-    });
+    list.sort((a, b) => a.name.localeCompare(b.name, "ko"));
 
     el.statsTableBody.innerHTML = list
       .map((m, idx) => {
@@ -1240,10 +1233,6 @@
       ui.statsSearch = e.target.value;
       renderStats();
     });
-    el.statsSort.addEventListener("change", e => {
-      ui.statsSort = e.target.value;
-      renderStats();
-    });
 
     el.statsTableBody.addEventListener("click", e => {
       const btn = e.target.closest("[data-edit-member]");
@@ -1363,9 +1352,8 @@
     } else {
       el.btnAdminAuth.textContent = "🔒 관리자 로그인";
       el.btnAdminAuth.classList.remove("btn-gold");
-      if (ui.statsSort === "score_desc") {
-        ui.statsSort = "apps_desc";
-        el.statsSort.value = "apps_desc";
+      if (ui.activeTab === "builder") {
+        switchTab("history");
       }
     }
     renderAttendance();
@@ -1390,10 +1378,10 @@
     el.matchDate.value = getNextSaturday();
     initGradeUI();
     updateBadges();
-    el.statsSort.value = ui.statsSort;
     renderGuests();
     bindEvents();
     applyAdminMode();
+    switchTab(ui.activeTab);
     syncFromCloud();
 
     el.btnAdminAuth.addEventListener("click", () => {

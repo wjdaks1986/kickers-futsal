@@ -31,10 +31,10 @@
   </header>
 
   <nav class="nav-bar" aria-label="메인 탭">
-    <button class="nav-tab active" data-tab="builder">
+    <button class="nav-tab admin-only" data-tab="builder">
       ⚖️ 팀 편성 &amp; 픽스
     </button>
-    <button class="nav-tab" data-tab="history">
+    <button class="nav-tab active" data-tab="history">
       📅 최근 풋살 기록 <span class="tab-count" id="historyCountBadge">0</span>
     </button>
     <button class="nav-tab" data-tab="stats">
@@ -44,7 +44,7 @@
 
   <main class="main-container">
     <!-- TAB 1: 팀 편성 & 픽스 -->
-    <section id="tab-builder" class="tab-panel active">
+    <section id="tab-builder" class="tab-panel">
       <div class="match-config">
         <div class="config-group">
           <label for="matchDate">경기 날짜</label>
@@ -156,7 +156,7 @@
     </section>
 
     <!-- TAB 2: 최근 풋살 기록 -->
-    <section id="tab-history" class="tab-panel">
+    <section id="tab-history" class="tab-panel active">
       <div class="card-header" style="margin-bottom: 14px;">
         <div>
           <h2 style="font-size: 1.15rem; font-weight: 800;">📅 최근 풋살 기록</h2>
@@ -194,12 +194,6 @@
 
         <div class="roster-toolbar">
           <input type="text" id="statsSearch" class="input" placeholder="이름 또는 역할 검색..." style="flex: 1; min-width: 150px;" />
-          <select id="statsSort" class="select">
-            <option value="apps_desc">참여 횟수 많은순</option>
-            <option value="goals_desc">득점 많은순</option>
-            <option value="score_desc" class="admin-only-opt">등급 점수 높은순</option>
-            <option value="name_asc">이름 가나다순</option>
-          </select>
         </div>
 
         <div class="table-wrap">

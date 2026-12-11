@@ -817,7 +817,8 @@ tr:hover td {
 /* Admin vs Member Mode */
 body:not(.is-admin) .admin-only,
 body:not(.is-admin) .admin-only-cell,
-body:not(.is-admin) .admin-only-opt {
+body:not(.is-admin) .admin-only-opt,
+body:not(.is-admin) #tab-builder {
   display: none !important;
 }
 
