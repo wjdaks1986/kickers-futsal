@@ -274,7 +274,13 @@
       .join("");
 
     const totalSelected = ui.selectedMemberIds.size + ui.guests.length;
-    el.selectedCountBadge.textContent = `${totalSelected}명 선택 (정회원 ${ui.selectedMemberIds.size} + 게스트 ${ui.guests.length})`;
+    el.selectedCountBadge.textContent =
+      ui.guests.length > 0
+        ? `총 ${totalSelected}명 (정회원 ${ui.selectedMemberIds.size} + 게스트 ${ui.guests.length})`
+        : `${totalSelected}명 선택`;
+    if (el.btnBalance) {
+      el.btnBalance.textContent = `⚖️ 자동 밸런스 편성 (${totalSelected}명)`;
+    }
   }
 
   function renderGuests() {
@@ -384,9 +390,9 @@
               : "";
 
             return `
-            <div class="team-player-item">
+            <div class="team-player-item" ${ui.isAdmin ? `draggable="true" data-drag-team="${tIdx}" data-drag-player="${pIdx}"` : ""}>
               <div style="display: flex; align-items: center; gap: 6px; min-width: 0;">
-                ${ui.isAdmin ? `<span class="grade-badge ${g.css}">${g.id}</span>` : ""}
+                ${ui.isAdmin ? `<span class="drag-handle" title="드래그하여 팀 이동">⋮⋮</span><span class="grade-badge ${g.css}">${g.id}</span>` : ""}
                 <span style="font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${escapeHtml(p.name)}</span>
                 ${p.isGuest ? `<span class="guest-tag">게스트</span>` : ""}
               </div>
@@ -403,7 +409,7 @@
           .join("");
 
         return `
-        <div class="team-card team-${tIdx}">
+        <div class="team-card team-${tIdx}" data-drop-team="${tIdx}">
           <div class="team-card-head">
             <span class="team-name">${escapeHtml(team.name)}</span>
             <span class="team-stats">${team.players.length}명${ui.isAdmin ? ` · ${total}점 (평균 ${avg})` : ""}</span>
@@ -847,6 +853,65 @@
       const [moved] = ui.currentTeams[fromIdx].players.splice(pIdx, 1);
       if (moved) {
         ui.currentTeams[toIdx].players.push(moved);
+        renderTeams();
+      }
+    });
+
+    // Drag & Drop player between teams
+    let dragPayload = null;
+    el.teamsOutputArea.addEventListener("dragstart", e => {
+      const item = e.target.closest("[data-drag-team]");
+      if (!item || !ui.isAdmin) return;
+      dragPayload = {
+        fromTeam: Number(item.dataset.dragTeam),
+        playerIdx: Number(item.dataset.dragPlayer)
+      };
+      item.classList.add("dragging");
+      if (e.dataTransfer) {
+        e.dataTransfer.effectAllowed = "move";
+        e.dataTransfer.setData("text/plain", JSON.stringify(dragPayload));
+      }
+    });
+
+    el.teamsOutputArea.addEventListener("dragend", e => {
+      const item = e.target.closest("[data-drag-team]");
+      if (item) item.classList.remove("dragging");
+      el.teamsOutputArea.querySelectorAll(".team-card.drag-over").forEach(c => c.classList.remove("drag-over"));
+      dragPayload = null;
+    });
+
+    el.teamsOutputArea.addEventListener("dragover", e => {
+      if (!dragPayload || !ui.isAdmin) return;
+      const card = e.target.closest("[data-drop-team]");
+      if (!card) return;
+      e.preventDefault();
+      if (e.dataTransfer) e.dataTransfer.dropEffect = "move";
+      el.teamsOutputArea.querySelectorAll(".team-card.drag-over").forEach(c => {
+        if (c !== card) c.classList.remove("drag-over");
+      });
+      card.classList.add("drag-over");
+    });
+
+    el.teamsOutputArea.addEventListener("dragleave", e => {
+      const card = e.target.closest("[data-drop-team]");
+      if (card && !card.contains(e.relatedTarget)) {
+        card.classList.remove("drag-over");
+      }
+    });
+
+    el.teamsOutputArea.addEventListener("drop", e => {
+      if (!dragPayload || !ui.isAdmin || !ui.currentTeams) return;
+      const card = e.target.closest("[data-drop-team]");
+      if (!card) return;
+      e.preventDefault();
+      card.classList.remove("drag-over");
+      const toTeam = Number(card.dataset.dropTeam);
+      const { fromTeam, playerIdx } = dragPayload;
+      dragPayload = null;
+      if (fromTeam === toTeam) return;
+      const [moved] = ui.currentTeams[fromTeam].players.splice(playerIdx, 1);
+      if (moved) {
+        ui.currentTeams[toTeam].players.push(moved);
         renderTeams();
       }
     });
