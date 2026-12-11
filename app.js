@@ -1,8 +1,9 @@
 (function () {
   const STORAGE_KEY = "kickers_futsal_v2";
   const ADMIN_SESSION_KEY = "kickers_admin_v1";
-  const ADMIN_CODE = "4444";
-  const { grades, defaultMembers, defaultMatches, clubInfo } = window.KICKERS_DATA;
+  const ADMIN_CODE = "20261101";
+  const { grades, defaultMembers, defaultMatches, clubInfo, firebaseDbUrl } = window.KICKERS_DATA;
+  const CLOUD_URL = (firebaseDbUrl || "").trim().replace(/\/+$/, "");
 
   function escapeHtml(str) {
     return String(str ?? "")
@@ -17,10 +18,10 @@
     return grades.find(g => g.id === gradeId) || grades[grades.length - 1];
   }
 
-  function getNextSunday() {
+  function getNextSaturday() {
     const now = new Date();
-    const day = now.getDay(); // 0 = Sun
-    const diff = day === 0 ? 0 : 7 - day;
+    const day = now.getDay(); // 6 = Sat
+    const diff = day === 6 ? 0 : (6 - day + 7) % 7;
     const target = new Date(now);
     target.setDate(now.getDate() + diff);
     const y = target.getFullYear();
@@ -49,9 +50,67 @@
 
   let persisted = loadState();
 
+  function setSyncBadge(text, ok = true) {
+    if (!el.syncStatusBadge) return;
+    el.syncStatusBadge.textContent = text;
+    el.syncStatusBadge.style.borderColor = ok ? "rgba(16, 185, 129, 0.4)" : "rgba(244, 63, 94, 0.5)";
+  }
+
+  async function pushToCloud() {
+    if (!CLOUD_URL) return;
+    setSyncBadge("☁️ 저장 중...");
+    try {
+      const res = await fetch(`${CLOUD_URL}/kickers.json`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(persisted)
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      setSyncBadge("☁️ 실시간 연동됨", true);
+    } catch (err) {
+      console.warn("Cloud push failed:", err);
+      setSyncBadge("⚠️ 클라우드 오류", false);
+      showToast("클라우드 저장에 실패했습니다. DB 권한/URL을 확인해 주세요.");
+    }
+  }
+
+  async function syncFromCloud() {
+    if (!CLOUD_URL) {
+      setSyncBadge("💾 로컬 모드", true);
+      return;
+    }
+    setSyncBadge("☁️ 불러오는 중...");
+    try {
+      const res = await fetch(`${CLOUD_URL}/kickers.json?t=${Date.now()}`);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+      if (data && Array.isArray(data.members)) {
+        persisted = {
+          members: data.members,
+          matches: Array.isArray(data.matches) ? data.matches : []
+        };
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(persisted));
+        updateBadges();
+        renderAttendance();
+        renderHistory();
+        renderStats();
+        setSyncBadge("☁️ 실시간 연동됨", true);
+      } else {
+        // DB가 비어 있으면 초기 32명 명단 업로드
+        await pushToCloud();
+      }
+    } catch (err) {
+      console.warn("Cloud sync failed:", err);
+      setSyncBadge("⚠️ 연결 오류 (로컬)", false);
+    }
+  }
+
   function saveState() {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(persisted));
     updateBadges();
+    if (CLOUD_URL) {
+      pushToCloud();
+    }
   }
 
   // Runtime UI State
@@ -118,6 +177,7 @@
     btnCloseModal: document.getElementById("btnCloseModal"),
     btnCancelModal: document.getElementById("btnCancelModal"),
     btnAdminAuth: document.getElementById("btnAdminAuth"),
+    syncStatusBadge: document.getElementById("syncStatusBadge"),
     btnBannerAdminLogin: document.getElementById("btnBannerAdminLogin"),
     adminModal: document.getElementById("adminModal"),
     adminLoginForm: document.getElementById("adminLoginForm"),
@@ -392,7 +452,7 @@
 
   function copyKakaoFormat() {
     if (!ui.currentTeams) return;
-    const date = el.matchDate.value || getNextSunday();
+    const date = el.matchDate.value || getNextSaturday();
     const stadium = el.matchStadium.value.trim() || clubInfo.stadium;
     const lines = [
       `⚽ [kickers] ${date} 풋살 팀 편성`,
@@ -432,7 +492,7 @@
 
   function saveCurrentMatch() {
     if (!ui.currentTeams) return;
-    const date = el.matchDate.value || getNextSunday();
+    const date = el.matchDate.value || getNextSaturday();
     const stadium = el.matchStadium.value.trim() || clubInfo.stadium;
     const memo = el.matchMemo.value.trim();
 
@@ -896,7 +956,7 @@
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = `kickers-backup-${getNextSunday()}.json`;
+      a.download = `kickers-backup-${getNextSaturday()}.json`;
       a.click();
       URL.revokeObjectURL(url);
       showToast("백업 파일(JSON)을 다운로드했습니다.");
@@ -975,13 +1035,14 @@
 
   // Init
   function init() {
-    el.matchDate.value = getNextSunday();
+    el.matchDate.value = getNextSaturday();
     initGradeUI();
     updateBadges();
     el.statsSort.value = ui.statsSort;
     renderGuests();
     bindEvents();
     applyAdminMode();
+    syncFromCloud();
 
     el.btnAdminAuth.addEventListener("click", () => {
       if (ui.isAdmin) {

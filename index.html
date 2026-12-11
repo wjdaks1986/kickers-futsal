@@ -16,7 +16,7 @@
             kickers
             <span class="brand-badge">FUTSAL CLUB</span>
           </div>
-          <div class="brand-meta">매주 일요일 06:00 - 08:00 · 모란구장 · 정회원 <span id="headerMemberCount">32</span>명</div>
+          <div class="brand-meta">매주 토요일 06:00 - 08:00 · 모란구장 · 정회원 <span id="headerMemberCount">32</span>명</div>
         </div>
       </div>
 
@@ -24,6 +24,7 @@
         <div class="officer-pill">👑 회장 <strong>한진호</strong></div>
         <div class="officer-pill">💼 총무 <strong>유효선</strong></div>
         <div class="officer-pill shadow-vip">🕶️ 비선실세 <strong>바비</strong></div>
+        <span class="officer-pill" id="syncStatusBadge" title="데이터 동기화 상태">💾 로컬 모드</span>
         <button type="button" class="btn btn-sm" id="btnAdminAuth">🔒 관리자 로그인</button>
       </div>
     </div>
@@ -266,7 +267,7 @@
         <p style="font-size: 0.84rem; color: var(--text-secondary);">
           관리자 코드를 입력하면 팀원 등급표 확인, 팀 편성 및 명단 수정이 가능합니다.
         </p>
-        <input type="password" inputmode="numeric" id="adminCodeInput" class="input" placeholder="관리자 코드 4자리 입력" autocomplete="off" required />
+        <input type="password" inputmode="numeric" id="adminCodeInput" class="input" placeholder="관리자 코드 입력" autocomplete="off" required />
         <div id="adminCodeError" style="font-size: 0.8rem; color: var(--accent-rose); display: none;">
           관리자 코드가 올바르지 않습니다.
         </div>

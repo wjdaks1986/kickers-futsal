@@ -1,7 +1,10 @@
 window.KICKERS_DATA = {
+  // Firebase Realtime Database URL (연동 시 아래 따옴표 안에 주소 입력)
+  firebaseDbUrl: "https://kickers-futsal-default-rtdb.asia-southeast1.firebasedatabase.app",
+
   clubInfo: {
     name: "kickers",
-    schedule: "매주 일요일 06:00 - 08:00",
+    schedule: "매주 토요일 06:00 - 08:00",
     stadium: "모란구장",
     president: "한진호",
     treasurer: "유효선",
