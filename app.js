@@ -413,7 +413,7 @@
                 ui.isAdmin
                   ? `<div style="display: flex; align-items: center; gap: 6px;">
                       <span style="font-size: 0.75rem; color: var(--text-muted);">${p.score}</span>
-                      <div class="move-btns">${moveButtons}</div>
+                      <div class="move-btns">${moveButtons}<button type="button" class="move-btn" style="color: #fda4af; border-color: rgba(244,63,94,0.35);" data-remove-from-team="${tIdx}" data-remove-player="${pIdx}" title="불참 제외">✕</button></div>
                     </div>`
                   : ""
               }
@@ -1046,12 +1046,57 @@
       renderAttendance();
     });
 
+    function removePlayerFromCurrentTeams(playerId) {
+      if (!ui.currentTeams) return;
+      ui.currentTeams.forEach(t => {
+        t.players = t.players.filter(p => p.id !== playerId);
+      });
+      delete ui.currentGoals[playerId];
+      renderTeams();
+    }
+
+    function addPlayerToCurrentTeams(playerObj) {
+      if (!ui.currentTeams || ui.currentTeams.length === 0) return;
+      const exists = ui.currentTeams.some(t => t.players.some(p => p.id === playerObj.id));
+      if (exists) return;
+      let targetIdx = 0;
+      let bestCount = Infinity;
+      let bestTotal = Infinity;
+      ui.currentTeams.forEach((t, idx) => {
+        const total = t.players.reduce((s, p) => s + p.score, 0);
+        if (t.players.length < bestCount || (t.players.length === bestCount && total < bestTotal)) {
+          bestCount = t.players.length;
+          bestTotal = total;
+          targetIdx = idx;
+        }
+      });
+      ui.currentTeams[targetIdx].players.push(playerObj);
+      renderTeams();
+    }
+
     el.attendanceGrid.addEventListener("click", e => {
       const chip = e.target.closest("[data-member-id]");
       if (!chip) return;
       const id = chip.dataset.memberId;
-      if (ui.selectedMemberIds.has(id)) ui.selectedMemberIds.delete(id);
-      else ui.selectedMemberIds.add(id);
+      if (ui.selectedMemberIds.has(id)) {
+        ui.selectedMemberIds.delete(id);
+        removePlayerFromCurrentTeams(id);
+      } else {
+        ui.selectedMemberIds.add(id);
+        const m = persisted.members.find(x => x.id === id);
+        if (m) {
+          const g = getGrade(m.gradeId);
+          addPlayerToCurrentTeams({
+            id: m.id,
+            name: m.name,
+            role: m.role,
+            position: m.position,
+            gradeId: m.gradeId,
+            score: g.score,
+            isGuest: false
+          });
+        }
+      }
       renderAttendance();
     });
 
@@ -1077,14 +1122,16 @@
       }
       const gradeId = el.guestGradeSelect.value;
       const g = getGrade(gradeId);
-      ui.guests.push({
+      const guestObj = {
         id: `guest-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
         name,
         gradeId,
         score: g.score,
         isGuest: true
-      });
+      };
+      ui.guests.push(guestObj);
       el.guestNameInput.value = "";
+      addPlayerToCurrentTeams({ ...guestObj });
       renderGuests();
       renderAttendance();
     });
@@ -1093,7 +1140,8 @@
       const btn = e.target.closest("[data-remove-guest]");
       if (!btn) return;
       const idx = Number(btn.dataset.removeGuest);
-      ui.guests.splice(idx, 1);
+      const [removed] = ui.guests.splice(idx, 1);
+      if (removed) removePlayerFromCurrentTeams(removed.id);
       renderGuests();
       renderAttendance();
     });
@@ -1106,8 +1154,28 @@
     el.btnSaveMatch.addEventListener("click", () => saveCurrentMatch("completed"));
     el.btnCancelEditMatch.addEventListener("click", cancelEditMatch);
 
-    // Move player between teams & goal buttons
+    // Move or remove player from teams
     el.teamsOutputArea.addEventListener("click", e => {
+      const removeBtn = e.target.closest("[data-remove-from-team]");
+      if (removeBtn && ui.currentTeams) {
+        const tIdx = Number(removeBtn.dataset.removeFromTeam);
+        const pIdx = Number(removeBtn.dataset.removePlayer);
+        const [removed] = ui.currentTeams[tIdx].players.splice(pIdx, 1);
+        if (removed) {
+          if (removed.isGuest) {
+            ui.guests = ui.guests.filter(g => g.id !== removed.id);
+          } else {
+            ui.selectedMemberIds.delete(removed.id);
+          }
+          delete ui.currentGoals[removed.id];
+          renderAttendance();
+          renderGuests();
+          renderTeams();
+          showToast(`${removed.name} 님을 편성에서 제외했습니다.`);
+        }
+        return;
+      }
+
       const moveBtn = e.target.closest("[data-move-from]");
       if (!moveBtn || !ui.currentTeams) return;
       const fromIdx = Number(moveBtn.dataset.moveFrom);
