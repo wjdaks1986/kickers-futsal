@@ -243,12 +243,12 @@
         <!-- 좌측: 연도별 회비 납부 여부 (26년 / 27년) -->
         <div class="card">
           <div class="card-header">
-            <div class="card-title">✅ 연도별 회비 납부 현황</div>
+            <div class="card-title">✅ 27년 회비 납부 현황</div>
             <span style="font-size: 0.78rem; color: var(--text-secondary);" id="duesPaidSummaryLabel"></span>
           </div>
           <div class="roster-toolbar">
             <input type="text" id="duesSearch" class="input" placeholder="이름 검색..." style="flex: 1;" />
-            <span class="admin-only" style="font-size: 0.76rem; color: var(--accent-emerald);">💡 클릭하여 납부/미납 전환</span>
+            <span class="admin-only" style="font-size: 0.76rem; color: var(--accent-emerald);">💡 클릭: 미납↔납부 / 금액 직접 수정 가능</span>
           </div>
           <div class="table-wrap" style="max-height: 520px; overflow-y: auto;">
             <table>
@@ -256,8 +256,8 @@
                 <tr>
                   <th>#</th>
                   <th>이름</th>
-                  <th style="text-align: center;">26년 (6만원)</th>
-                  <th style="text-align: center;">27년 (6만원)</th>
+                  <th style="text-align: center;">27년 납부</th>
+                  <th style="text-align: right;">납부 금액</th>
                 </tr>
               </thead>
               <tbody id="duesMemberTableBody"></tbody>

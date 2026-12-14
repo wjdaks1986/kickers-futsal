@@ -32,12 +32,21 @@
 
   function normalizeDues(rawDues) {
     const d = rawDues && typeof rawDues === "object" ? rawDues : {};
-    const paid = d.paid && typeof d.paid === "object" ? d.paid : {};
+    const paid2027 = {};
+    if (d.paid2027 && typeof d.paid2027 === "object") {
+      Object.entries(d.paid2027).forEach(([k, v]) => {
+        const amt = Number(v) || 0;
+        if (amt > 0) paid2027[k] = amt;
+      });
+    } else if (d.paid && d.paid["2027"] && typeof d.paid["2027"] === "object") {
+      Object.entries(d.paid["2027"]).forEach(([k, v]) => {
+        if (v === true) paid2027[k] = 60000;
+        else if (Number(v) > 0) paid2027[k] = Number(v);
+      });
+    }
     return {
-      paid: {
-        "2026": paid["2026"] && typeof paid["2026"] === "object" ? paid["2026"] : {},
-        "2027": paid["2027"] && typeof paid["2027"] === "object" ? paid["2027"] : {}
-      },
+      carryOver2026: Number(d.carryOver2026) || 0,
+      paid2027,
       ledger: Array.isArray(d.ledger) ? d.ledger : []
     };
   }
@@ -1081,12 +1090,10 @@
   function renderDues() {
     if (!el.duesSummaryCards) return;
     persisted.dues = normalizeDues(persisted.dues);
-    const { paid, ledger } = persisted.dues;
-    const ANNUAL_FEE = 60000;
+    const { carryOver2026, paid2027, ledger } = persisted.dues;
 
-    const paid26Count = persisted.members.filter(m => Boolean(paid["2026"][m.id])).length;
-    const paid27Count = persisted.members.filter(m => Boolean(paid["2027"][m.id])).length;
-    const annualIncome = (paid26Count + paid27Count) * ANNUAL_FEE;
+    const paid27Count = persisted.members.filter(m => (Number(paid2027[m.id]) || 0) > 0).length;
+    const annual27Income = persisted.members.reduce((sum, m) => sum + (Number(paid2027[m.id]) || 0), 0);
 
     let extraIncome = 0;
     let totalExpense = 0;
@@ -1096,14 +1103,26 @@
       else totalExpense += amt;
     });
 
-    const totalIncome = annualIncome + extraIncome;
-    const balance = totalIncome - totalExpense;
+    const totalIncome27 = annual27Income + extraIncome;
+    const balance = carryOver2026 + totalIncome27 - totalExpense;
     const fmt = n => `${Number(n).toLocaleString("ko-KR")}원`;
 
     el.duesSummaryCards.innerHTML = `
       <div class="stat-kpi">
-        <div class="stat-kpi-label">총 회비 입금액 (연회비 ${fmt(annualIncome)}${extraIncome > 0 ? ` + 기타 ${fmt(extraIncome)}` : ""})</div>
-        <div class="stat-kpi-val" style="color: var(--accent-emerald);">${fmt(totalIncome)}</div>
+        <div class="stat-kpi-label">26년 이월 잔액</div>
+        <div class="stat-kpi-val" style="color: var(--text-primary);">${fmt(carryOver2026)}</div>
+        ${
+          ui.isAdmin
+            ? `<div style="display: flex; gap: 6px; margin-top: 8px; align-items: center;">
+                <input type="number" id="carryOverInput" class="input" value="${carryOver2026}" step="1000" style="width: 110px; padding: 4px 8px; font-size: 0.82rem;" />
+                <button type="button" class="btn btn-sm btn-primary" id="btnSaveCarryOver">잔액 저장</button>
+              </div>`
+            : ""
+        }
+      </div>
+      <div class="stat-kpi">
+        <div class="stat-kpi-label">27년 회비 입금액 (회비 ${fmt(annual27Income)}${extraIncome > 0 ? ` + 기타 ${fmt(extraIncome)}` : ""})</div>
+        <div class="stat-kpi-val" style="color: var(--accent-emerald);">${fmt(totalIncome27)}</div>
       </div>
       <div class="stat-kpi">
         <div class="stat-kpi-label">총 사용금액</div>
@@ -1114,7 +1133,7 @@
         <div class="stat-kpi-val" style="color: ${balance >= 0 ? "var(--accent-gold)" : "var(--accent-rose)"};">${fmt(balance)}</div>
       </div>`;
 
-    el.duesPaidSummaryLabel.textContent = `26년 ${paid26Count}/${persisted.members.length}명 · 27년 ${paid27Count}/${persisted.members.length}명`;
+    el.duesPaidSummaryLabel.textContent = `27년 납부: ${paid27Count}/${persisted.members.length}명 (${fmt(annual27Income)})`;
 
     const query = ui.duesSearch.trim().toLowerCase();
     const sortedMembers = [...persisted.members]
@@ -1123,18 +1142,23 @@
 
     el.duesMemberTableBody.innerHTML = sortedMembers
       .map((m, idx) => {
-        const p26 = Boolean(paid["2026"][m.id]);
-        const p27 = Boolean(paid["2027"][m.id]);
+        const amt = Number(paid2027[m.id]) || 0;
+        const isPaid = amt > 0;
 
-        const cellHtml = (year, isPaid) => {
-          const badge = isPaid
-            ? `<span class="brand-badge" style="padding: 3px 10px;">✅ 완납</span>`
-            : `<span style="font-size: 0.75rem; padding: 3px 10px; border-radius: 999px; background: rgba(148,163,184,0.12); color: var(--text-muted); border: 1px solid var(--border-color);">미납</span>`;
-          if (ui.isAdmin) {
-            return `<button type="button" class="btn btn-sm" style="background: transparent; border: none; padding: 2px;" data-toggle-dues="${escapeHtml(m.id)}" data-dues-year="${year}">${badge}</button>`;
-          }
-          return badge;
-        };
+        const statusBadge = isPaid
+          ? `<span class="brand-badge" style="padding: 3px 10px;">✅ 납부</span>`
+          : `<span style="font-size: 0.75rem; padding: 3px 10px; border-radius: 999px; background: rgba(148,163,184,0.12); color: var(--text-muted); border: 1px solid var(--border-color);">미납</span>`;
+
+        const statusCell = ui.isAdmin
+          ? `<button type="button" class="btn btn-sm" style="background: transparent; border: none; padding: 2px;" data-toggle-dues="${escapeHtml(m.id)}">${statusBadge}</button>`
+          : statusBadge;
+
+        const amountCell = ui.isAdmin
+          ? `<div style="display: inline-flex; align-items: center; gap: 4px; justify-content: flex-end;">
+              <input type="number" class="input dues-amount-input" data-dues-amount="${escapeHtml(m.id)}" value="${amt}" min="0" step="1000" style="width: 92px; text-align: right; padding: 4px 8px; font-size: 0.82rem;" />
+              <span style="font-size: 0.78rem; color: var(--text-secondary);">원</span>
+            </div>`
+          : `<span style="font-weight: 600; color: ${isPaid ? "var(--text-primary)" : "var(--text-muted)"};">${isPaid ? fmt(amt) : "-"}</span>`;
 
         return `
         <tr>
@@ -1143,8 +1167,8 @@
             <strong>${escapeHtml(m.name)}</strong>
             ${m.role ? `<span class="role-tag" style="margin-left: 4px;">${escapeHtml(m.role)}</span>` : ""}
           </td>
-          <td style="text-align: center;">${cellHtml("2026", p26)}</td>
-          <td style="text-align: center;">${cellHtml("2027", p27)}</td>
+          <td style="text-align: center;">${statusCell}</td>
+          <td style="text-align: right;">${amountCell}</td>
         </tr>`;
       })
       .join("");
@@ -1569,15 +1593,50 @@
       });
     }
 
+    if (el.duesSummaryCards) {
+      el.duesSummaryCards.addEventListener("click", e => {
+        if (!ui.isAdmin) return;
+        const btn = e.target.closest("#btnSaveCarryOver");
+        if (!btn) return;
+        const input = document.getElementById("carryOverInput");
+        if (!input) return;
+        persisted.dues = normalizeDues(persisted.dues);
+        persisted.dues.carryOver2026 = Number(input.value) || 0;
+        saveState();
+        renderDues();
+        showToast("26년 이월 잔액이 저장되었습니다.");
+      });
+    }
+
     if (el.duesMemberTableBody) {
       el.duesMemberTableBody.addEventListener("click", e => {
         if (!ui.isAdmin) return;
         const btn = e.target.closest("[data-toggle-dues]");
         if (!btn) return;
         const mid = btn.dataset.toggleDues;
-        const year = btn.dataset.duesYear;
         persisted.dues = normalizeDues(persisted.dues);
-        persisted.dues.paid[year][mid] = !persisted.dues.paid[year][mid];
+        const current = Number(persisted.dues.paid2027[mid]) || 0;
+        if (current > 0) {
+          delete persisted.dues.paid2027[mid];
+        } else {
+          persisted.dues.paid2027[mid] = 60000;
+        }
+        saveState();
+        renderDues();
+      });
+
+      el.duesMemberTableBody.addEventListener("change", e => {
+        if (!ui.isAdmin) return;
+        const input = e.target.closest(".dues-amount-input");
+        if (!input) return;
+        const mid = input.dataset.duesAmount;
+        const val = Math.max(0, Number(input.value) || 0);
+        persisted.dues = normalizeDues(persisted.dues);
+        if (val > 0) {
+          persisted.dues.paid2027[mid] = val;
+        } else {
+          delete persisted.dues.paid2027[mid];
+        }
         saveState();
         renderDues();
       });
