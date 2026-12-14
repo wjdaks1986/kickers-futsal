@@ -18,6 +18,17 @@
     return grades.find(g => g.id === gradeId) || grades[grades.length - 1];
   }
 
+  function getGradeByTotal(total) {
+    const t = Number(total) || 0;
+    return grades.find(g => t >= g.min && t <= g.max) || grades[grades.length - 1];
+  }
+
+  function getMemberGradeAndScore(member) {
+    const st = getPlayerStats(member);
+    const total = st.stamina + st.speed + st.teamwork + st.attack + st.defense;
+    return { grade: getGradeByTotal(total), score: total };
+  }
+
   function getNextSaturday() {
     const now = new Date();
     const day = now.getDay(); // 6 = Sat
@@ -381,9 +392,8 @@
   function openStatRadarModal(memberId) {
     const m = persisted.members.find(x => x.id === memberId);
     if (!m || !ui.isAdmin) return;
-    const g = getGrade(m.gradeId);
+    const { grade: g, score: total } = getMemberGradeAndScore(m);
     const st = getPlayerStats(m);
-    const total = st.stamina + st.speed + st.teamwork + st.attack + st.defense;
 
     el.statRadarTitle.innerHTML = `📊 ${escapeHtml(m.name)} <span class="grade-badge ${g.css}" style="margin-left:6px;">${g.id}</span>`;
     const values = STAT_AXES.map(ax => st[ax.key]);
@@ -423,12 +433,12 @@
   // Populate Grade Selects & Legend
   function initGradeUI() {
     const filterOpts = ['<option value="ALL">전체 등급</option>']
-      .concat(grades.map(g => `<option value="${g.id}">${g.label} - ${g.score}점</option>`))
+      .concat(grades.map(g => `<option value="${g.id}">${g.label} (${g.rangeText || g.desc})</option>`))
       .join("");
     el.attendanceGradeFilter.innerHTML = filterOpts;
 
     const gradeOpts = grades
-      .map(g => `<option value="${g.id}">${g.label} (${g.score}점)</option>`)
+      .map(g => `<option value="${g.id}">${g.label} (${g.rangeText || g.desc})</option>`)
       .join("");
     el.guestGradeSelect.innerHTML = gradeOpts;
     el.guestGradeSelect.value = "A";
@@ -439,8 +449,7 @@
         g => `
       <div class="grade-legend-item">
         <span class="grade-badge ${g.css}">${g.id}</span>
-        <span style="color: var(--text-secondary); font-size: 0.78rem;">${g.desc}</span>
-        <strong>${g.score}점</strong>
+        <strong style="font-size: 0.82rem;">${g.rangeText || g.desc}</strong>
       </div>`
       )
       .join("");
@@ -467,18 +476,19 @@
 
     const filtered = persisted.members
       .filter(m => {
+        const { grade: g } = getMemberGradeAndScore(m);
         const matchName =
           !query ||
           m.name.toLowerCase().includes(query) ||
           (m.role && m.role.toLowerCase().includes(query));
-        const matchGrade = gradeFilter === "ALL" || m.gradeId === gradeFilter;
+        const matchGrade = gradeFilter === "ALL" || g.id === gradeFilter;
         return matchName && matchGrade;
       })
       .sort((a, b) => a.name.localeCompare(b.name, "ko"));
 
     el.attendanceGrid.innerHTML = filtered
       .map(m => {
-        const g = getGrade(m.gradeId);
+        const { grade: g, score } = getMemberGradeAndScore(m);
         const selected = ui.selectedMemberIds.has(m.id);
         return `
         <div class="player-chip ${selected ? "selected" : ""}" data-member-id="${escapeHtml(m.id)}">
@@ -487,7 +497,7 @@
               ${escapeHtml(m.name)}
               ${m.role ? `<span class="role-tag">${escapeHtml(m.role)}</span>` : ""}
             </div>
-            <div class="player-chip-sub">${escapeHtml(m.position)}${ui.isAdmin ? ` · ${g.score}점` : ""}</div>
+            <div class="player-chip-sub">${escapeHtml(m.position)}${ui.isAdmin ? ` · ${score}점` : ""}</div>
           </div>
           ${ui.isAdmin ? `<span class="grade-badge ${g.css}">${g.id}</span>` : ""}
         </div>`;
@@ -527,14 +537,14 @@
     const regulars = persisted.members
       .filter(m => ui.selectedMemberIds.has(m.id))
       .map(m => {
-        const g = getGrade(m.gradeId);
+        const { grade: g, score } = getMemberGradeAndScore(m);
         return {
           id: m.id,
           name: m.name,
           role: m.role,
           position: m.position,
-          gradeId: m.gradeId,
-          score: g.score,
+          gradeId: g.id,
+          score,
           isGuest: false
         };
       });
@@ -1355,9 +1365,9 @@
     const query = ui.statsSearch.trim().toLowerCase();
     const list = persisted.members
       .map(m => {
-        const g = getGrade(m.gradeId);
-        const s = statsMap[m.id] || { apps: 0, goals: 0, lastDate: "-" };
-        return { ...m, gradeScore: g.score, gradeCss: g.css, ...s };
+        const { grade: g, score } = getMemberGradeAndScore(m);
+        const s = statsMap[m.id] || { apps: 0, goals: 0, assists: 0, lastDate: "-" };
+        return { ...m, gradeId: g.id, gradeScore: score, gradeCss: g.css, ...s };
       })
       .filter(
         m =>
@@ -1510,8 +1520,12 @@
       (Number(el.editStatTeamwork.value) || 0) +
       (Number(el.editStatAttack.value) || 0) +
       (Number(el.editStatDefense.value) || 0);
+    const derived = getGradeByTotal(sum);
+    if (el.editMemberGrade) {
+      el.editMemberGrade.value = derived.id;
+    }
     if (el.editStatTotalLabel) {
-      el.editStatTotalLabel.textContent = `총점 ${sum} / 50`;
+      el.editStatTotalLabel.textContent = `총점 ${sum} / 50 (${derived.id})`;
     }
   }
 
@@ -1620,14 +1634,14 @@
         ui.selectedMemberIds.add(id);
         const m = persisted.members.find(x => x.id === id);
         if (m) {
-          const g = getGrade(m.gradeId);
+          const { grade: g, score } = getMemberGradeAndScore(m);
           addPlayerToCurrentTeams({
             id: m.id,
             name: m.name,
             role: m.role,
             position: m.position,
-            gradeId: m.gradeId,
-            score: g.score,
+            gradeId: g.id,
+            score,
             isGuest: false
           });
         }

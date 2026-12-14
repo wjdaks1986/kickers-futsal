@@ -11,16 +11,16 @@ window.KICKERS_DATA = {
     shadowVip: "바비"
   },
 
-  // 8개 등급표 (최상위 S++ 20점 기준)
+  // 8개 등급표 (5대 역량 총점 50점 만점 기준)
   grades: [
-    { id: "S++", label: "1등급 (S++)", score: 20, css: "grade-Spp", desc: "최상위" },
-    { id: "S+",  label: "2등급 (S+)",  score: 18, css: "grade-Sp",  desc: "최상" },
-    { id: "S",   label: "3등급 (S)",   score: 16, css: "grade-S",   desc: "상상" },
-    { id: "A+",  label: "4등급 (A+)",  score: 14, css: "grade-Ap",  desc: "상" },
-    { id: "A",   label: "5등급 (A)",   score: 12, css: "grade-A",   desc: "중상" },
-    { id: "B+",  label: "6등급 (B+)",  score: 10, css: "grade-Bp",  desc: "중" },
-    { id: "B",   label: "7등급 (B)",   score: 8,  css: "grade-B",   desc: "중하" },
-    { id: "C",   label: "8등급 (C)",   score: 6,  css: "grade-C",   desc: "기본" }
+    { id: "S++", label: "1등급 (S++)", min: 45, max: 50, score: 47, rangeText: "45~50점", css: "grade-Spp", desc: "45~50점" },
+    { id: "S+",  label: "2등급 (S+)",  min: 40, max: 44, score: 42, rangeText: "40~44점", css: "grade-Sp",  desc: "40~44점" },
+    { id: "S",   label: "3등급 (S)",   min: 35, max: 39, score: 37, rangeText: "35~39점", css: "grade-S",   desc: "35~39점" },
+    { id: "A+",  label: "4등급 (A+)",  min: 30, max: 34, score: 32, rangeText: "30~34점", css: "grade-Ap",  desc: "30~34점" },
+    { id: "A",   label: "5등급 (A)",   min: 25, max: 29, score: 27, rangeText: "25~29점", css: "grade-A",   desc: "25~29점" },
+    { id: "B+",  label: "6등급 (B+)",  min: 20, max: 24, score: 22, rangeText: "20~24점", css: "grade-Bp",  desc: "20~24점" },
+    { id: "B",   label: "7등급 (B)",   min: 15, max: 19, score: 17, rangeText: "15~19점", css: "grade-B",   desc: "15~19점" },
+    { id: "C",   label: "8등급 (C)",   min: 0,  max: 14, score: 10, rangeText: "14점 이하", css: "grade-C", desc: "14점 이하" }
   ],
 
   // 정회원 32명 명단 + 5대 역량 스탯 (각 1~10점)
