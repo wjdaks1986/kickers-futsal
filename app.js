@@ -30,13 +30,29 @@
     return `${y}-${m}-${d}`;
   }
 
+  function normalizeDues(rawDues) {
+    const d = rawDues && typeof rawDues === "object" ? rawDues : {};
+    const paid = d.paid && typeof d.paid === "object" ? d.paid : {};
+    return {
+      paid: {
+        "2026": paid["2026"] && typeof paid["2026"] === "object" ? paid["2026"] : {},
+        "2027": paid["2027"] && typeof paid["2027"] === "object" ? paid["2027"] : {}
+      },
+      ledger: Array.isArray(d.ledger) ? d.ledger : []
+    };
+  }
+
   function loadState() {
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
       if (raw) {
         const parsed = JSON.parse(raw);
         if (Array.isArray(parsed.members) && Array.isArray(parsed.matches)) {
-          return parsed;
+          return {
+            members: parsed.members,
+            matches: parsed.matches,
+            dues: normalizeDues(parsed.dues)
+          };
         }
       }
     } catch (e) {
@@ -44,7 +60,8 @@
     }
     return {
       members: JSON.parse(JSON.stringify(defaultMembers)),
-      matches: JSON.parse(JSON.stringify(defaultMatches))
+      matches: JSON.parse(JSON.stringify(defaultMatches)),
+      dues: normalizeDues(null)
     };
   }
 
@@ -87,13 +104,15 @@
       if (data && Array.isArray(data.members)) {
         persisted = {
           members: data.members,
-          matches: Array.isArray(data.matches) ? data.matches : []
+          matches: Array.isArray(data.matches) ? data.matches : [],
+          dues: normalizeDues(data.dues)
         };
         localStorage.setItem(STORAGE_KEY, JSON.stringify(persisted));
         updateBadges();
         renderAttendance();
         renderHistory();
         renderStats();
+        renderDues();
         setSyncBadge("☁️ 실시간 연동됨", true);
       } else {
         // DB가 비어 있으면 초기 32명 명단 업로드
@@ -125,7 +144,8 @@
     editingMatchId: null,
     attendanceSearch: "",
     attendanceGrade: "ALL",
-    statsSearch: ""
+    statsSearch: "",
+    duesSearch: ""
   };
 
   // DOM Elements
@@ -189,6 +209,17 @@
     adminCodeError: document.getElementById("adminCodeError"),
     btnCloseAdminModal: document.getElementById("btnCloseAdminModal"),
     btnCancelAdminModal: document.getElementById("btnCancelAdminModal"),
+    btnCopyBankAccount: document.getElementById("btnCopyBankAccount"),
+    duesSummaryCards: document.getElementById("duesSummaryCards"),
+    duesPaidSummaryLabel: document.getElementById("duesPaidSummaryLabel"),
+    duesSearch: document.getElementById("duesSearch"),
+    duesMemberTableBody: document.getElementById("duesMemberTableBody"),
+    duesLedgerForm: document.getElementById("duesLedgerForm"),
+    ledgerDate: document.getElementById("ledgerDate"),
+    ledgerType: document.getElementById("ledgerType"),
+    ledgerAmount: document.getElementById("ledgerAmount"),
+    ledgerMemo: document.getElementById("ledgerMemo"),
+    duesLedgerTableBody: document.getElementById("duesLedgerTableBody"),
     toast: document.getElementById("toast")
   };
 
@@ -243,6 +274,7 @@
     });
     if (tabName === "history") renderHistory();
     if (tabName === "stats") renderStats();
+    if (tabName === "dues") renderDues();
   }
 
   // Render Attendance Grid
@@ -1045,6 +1077,98 @@
       .join("");
   }
 
+  // Render Dues Tab (회비 현황)
+  function renderDues() {
+    if (!el.duesSummaryCards) return;
+    persisted.dues = normalizeDues(persisted.dues);
+    const { paid, ledger } = persisted.dues;
+    const ANNUAL_FEE = 60000;
+
+    const paid26Count = persisted.members.filter(m => Boolean(paid["2026"][m.id])).length;
+    const paid27Count = persisted.members.filter(m => Boolean(paid["2027"][m.id])).length;
+    const annualIncome = (paid26Count + paid27Count) * ANNUAL_FEE;
+
+    let extraIncome = 0;
+    let totalExpense = 0;
+    ledger.forEach(item => {
+      const amt = Number(item.amount) || 0;
+      if (item.type === "income") extraIncome += amt;
+      else totalExpense += amt;
+    });
+
+    const totalIncome = annualIncome + extraIncome;
+    const balance = totalIncome - totalExpense;
+    const fmt = n => `${Number(n).toLocaleString("ko-KR")}원`;
+
+    el.duesSummaryCards.innerHTML = `
+      <div class="stat-kpi">
+        <div class="stat-kpi-label">총 회비 입금액 (연회비 ${fmt(annualIncome)}${extraIncome > 0 ? ` + 기타 ${fmt(extraIncome)}` : ""})</div>
+        <div class="stat-kpi-val" style="color: var(--accent-emerald);">${fmt(totalIncome)}</div>
+      </div>
+      <div class="stat-kpi">
+        <div class="stat-kpi-label">총 사용금액</div>
+        <div class="stat-kpi-val" style="color: var(--accent-rose);">${fmt(totalExpense)}</div>
+      </div>
+      <div class="stat-kpi">
+        <div class="stat-kpi-label">현재 잔액</div>
+        <div class="stat-kpi-val" style="color: ${balance >= 0 ? "var(--accent-gold)" : "var(--accent-rose)"};">${fmt(balance)}</div>
+      </div>`;
+
+    el.duesPaidSummaryLabel.textContent = `26년 ${paid26Count}/${persisted.members.length}명 · 27년 ${paid27Count}/${persisted.members.length}명`;
+
+    const query = ui.duesSearch.trim().toLowerCase();
+    const sortedMembers = [...persisted.members]
+      .filter(m => !query || m.name.toLowerCase().includes(query) || (m.role && m.role.toLowerCase().includes(query)))
+      .sort((a, b) => a.name.localeCompare(b.name, "ko"));
+
+    el.duesMemberTableBody.innerHTML = sortedMembers
+      .map((m, idx) => {
+        const p26 = Boolean(paid["2026"][m.id]);
+        const p27 = Boolean(paid["2027"][m.id]);
+
+        const cellHtml = (year, isPaid) => {
+          const badge = isPaid
+            ? `<span class="brand-badge" style="padding: 3px 10px;">✅ 완납</span>`
+            : `<span style="font-size: 0.75rem; padding: 3px 10px; border-radius: 999px; background: rgba(148,163,184,0.12); color: var(--text-muted); border: 1px solid var(--border-color);">미납</span>`;
+          if (ui.isAdmin) {
+            return `<button type="button" class="btn btn-sm" style="background: transparent; border: none; padding: 2px;" data-toggle-dues="${escapeHtml(m.id)}" data-dues-year="${year}">${badge}</button>`;
+          }
+          return badge;
+        };
+
+        return `
+        <tr>
+          <td style="color: var(--text-muted);">${idx + 1}</td>
+          <td>
+            <strong>${escapeHtml(m.name)}</strong>
+            ${m.role ? `<span class="role-tag" style="margin-left: 4px;">${escapeHtml(m.role)}</span>` : ""}
+          </td>
+          <td style="text-align: center;">${cellHtml("2026", p26)}</td>
+          <td style="text-align: center;">${cellHtml("2027", p27)}</td>
+        </tr>`;
+      })
+      .join("");
+
+    const sortedLedger = [...ledger].sort((a, b) => (b.date || "").localeCompare(a.date || ""));
+    if (sortedLedger.length === 0) {
+      el.duesLedgerTableBody.innerHTML = `<tr><td colspan="5" style="text-align: center; color: var(--text-muted); padding: 24px;">등록된 사용/입출금 내역이 없습니다.</td></tr>`;
+    } else {
+      el.duesLedgerTableBody.innerHTML = sortedLedger
+        .map(item => {
+          const isIncome = item.type === "income";
+          return `
+          <tr>
+            <td style="color: var(--text-secondary);">${escapeHtml(item.date)}</td>
+            <td>${isIncome ? '<span class="brand-badge">입금</span>' : '<span class="guest-tag">사용</span>'}</td>
+            <td style="font-weight: 700; color: ${isIncome ? "var(--accent-emerald)" : "#fda4af"};">${isIncome ? "+" : "-"}${fmt(item.amount)}</td>
+            <td style="white-space: normal; min-width: 140px;">${escapeHtml(item.memo)}</td>
+            <td class="admin-only-cell"><button type="button" class="btn btn-danger btn-sm" data-delete-ledger="${escapeHtml(item.id)}">삭제</button></td>
+          </tr>`;
+        })
+        .join("");
+    }
+  }
+
   // Member Modal
   function openMemberModal(memberId) {
     if (memberId) {
@@ -1423,6 +1547,83 @@
       showToast("회원이 삭제되었습니다.");
     });
 
+    // Dues Tab
+    if (el.btnCopyBankAccount) {
+      el.btnCopyBankAccount.addEventListener("click", () => {
+        const acct = "3333346660578 카카오뱅크 유효선";
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(acct).then(
+            () => showToast("입금 계좌가 복사되었습니다!"),
+            () => fallbackCopy(acct)
+          );
+        } else {
+          fallbackCopy(acct);
+        }
+      });
+    }
+
+    if (el.duesSearch) {
+      el.duesSearch.addEventListener("input", e => {
+        ui.duesSearch = e.target.value;
+        renderDues();
+      });
+    }
+
+    if (el.duesMemberTableBody) {
+      el.duesMemberTableBody.addEventListener("click", e => {
+        if (!ui.isAdmin) return;
+        const btn = e.target.closest("[data-toggle-dues]");
+        if (!btn) return;
+        const mid = btn.dataset.toggleDues;
+        const year = btn.dataset.duesYear;
+        persisted.dues = normalizeDues(persisted.dues);
+        persisted.dues.paid[year][mid] = !persisted.dues.paid[year][mid];
+        saveState();
+        renderDues();
+      });
+    }
+
+    if (el.duesLedgerForm) {
+      el.duesLedgerForm.addEventListener("submit", e => {
+        e.preventDefault();
+        if (!ui.isAdmin) return;
+        const date = el.ledgerDate.value || new Date().toISOString().slice(0, 10);
+        const type = el.ledgerType.value;
+        const amount = Number(el.ledgerAmount.value);
+        const memo = el.ledgerMemo.value.trim();
+        if (!amount || amount <= 0 || !memo) return;
+
+        persisted.dues = normalizeDues(persisted.dues);
+        persisted.dues.ledger.unshift({
+          id: `led-${Date.now()}`,
+          date,
+          type,
+          amount,
+          memo
+        });
+        el.ledgerAmount.value = "";
+        el.ledgerMemo.value = "";
+        saveState();
+        renderDues();
+        showToast("회비 내역이 저장되었습니다.");
+      });
+    }
+
+    if (el.duesLedgerTableBody) {
+      el.duesLedgerTableBody.addEventListener("click", e => {
+        if (!ui.isAdmin) return;
+        const delBtn = e.target.closest("[data-delete-ledger]");
+        if (!delBtn) return;
+        const id = delBtn.dataset.deleteLedger;
+        if (!confirm("이 내역을 삭제하시겠습니까?")) return;
+        persisted.dues = normalizeDues(persisted.dues);
+        persisted.dues.ledger = persisted.dues.ledger.filter(x => x.id !== id);
+        saveState();
+        renderDues();
+        showToast("내역이 삭제되었습니다.");
+      });
+    }
+
     // Backup / Restore / Reset
     el.btnExportData.addEventListener("click", () => {
       const blob = new Blob([JSON.stringify(persisted, null, 2)], { type: "application/json" });
@@ -1492,6 +1693,7 @@
     renderTeams();
     renderHistory();
     renderStats();
+    renderDues();
   }
 
   function openAdminModal() {
@@ -1508,6 +1710,7 @@
   // Init
   function init() {
     el.matchDate.value = getNextSaturday();
+    if (el.ledgerDate) el.ledgerDate.value = new Date().toISOString().slice(0, 10);
     initGradeUI();
     updateBadges();
     renderGuests();

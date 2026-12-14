@@ -40,6 +40,9 @@
     <button class="nav-tab" data-tab="stats">
       📊 선수 통계 &amp; 명단 <span class="tab-count" id="memberCountBadge">32</span>
     </button>
+    <button class="nav-tab" data-tab="dues">
+      💰 회비 현황
+    </button>
   </nav>
 
   <main class="main-container">
@@ -213,6 +216,91 @@
             </thead>
             <tbody id="statsTableBody"></tbody>
           </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 4: 회비 현황 -->
+    <section id="tab-dues" class="tab-panel">
+      <!-- 회비 규정 및 입금 계좌 -->
+      <div class="card" style="margin-bottom: 18px; background: linear-gradient(135deg, rgba(16, 185, 129, 0.08), rgba(245, 158, 11, 0.06)); border-color: rgba(16, 185, 129, 0.3);">
+        <div class="card-header" style="margin-bottom: 10px;">
+          <div class="card-title">💳 회비 안내 &amp; 입금 계좌</div>
+          <button type="button" class="btn btn-gold btn-sm" id="btnCopyBankAccount">📋 계좌번호 복사</button>
+        </div>
+        <div style="display: flex; flex-wrap: wrap; gap: 14px; font-size: 0.88rem; color: var(--text-secondary);">
+          <div>🏦 <strong style="color: var(--text-primary);">3333346660578</strong> (카카오뱅크 유효선)</div>
+          <div>📅 연회비: <strong style="color: var(--accent-emerald);">60,000원</strong> (월 5,000원)</div>
+          <div>⚠️ 당일 노쇼: <strong style="color: var(--text-primary);">5,000원</strong></div>
+          <div>🏃 게스트비: <strong style="color: var(--text-primary);">3,000원</strong> <span style="color: var(--accent-gold);">(단, 윈윈 회원은 무료)</span></div>
+        </div>
+      </div>
+
+      <!-- 재정 요약 KPI -->
+      <div class="stats-highlights" id="duesSummaryCards" style="margin-bottom: 18px;"></div>
+
+      <div class="grid-2">
+        <!-- 좌측: 연도별 회비 납부 여부 (26년 / 27년) -->
+        <div class="card">
+          <div class="card-header">
+            <div class="card-title">✅ 연도별 회비 납부 현황</div>
+            <span style="font-size: 0.78rem; color: var(--text-secondary);" id="duesPaidSummaryLabel"></span>
+          </div>
+          <div class="roster-toolbar">
+            <input type="text" id="duesSearch" class="input" placeholder="이름 검색..." style="flex: 1;" />
+            <span class="admin-only" style="font-size: 0.76rem; color: var(--accent-emerald);">💡 클릭하여 납부/미납 전환</span>
+          </div>
+          <div class="table-wrap" style="max-height: 520px; overflow-y: auto;">
+            <table>
+              <thead>
+                <tr>
+                  <th>#</th>
+                  <th>이름</th>
+                  <th style="text-align: center;">26년 (6만원)</th>
+                  <th style="text-align: center;">27년 (6만원)</th>
+                </tr>
+              </thead>
+              <tbody id="duesMemberTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- 우측: 사용 내역 및 기타 입금 -->
+        <div class="card">
+          <div class="card-header">
+            <div class="card-title">🧾 회비 사용 &amp; 입출금 내역</div>
+          </div>
+
+          <form id="duesLedgerForm" class="admin-only" style="background: var(--bg-card); border: 1px solid var(--border-color); border-radius: 12px; padding: 12px; margin-bottom: 14px; display: flex; flex-direction: column; gap: 8px;">
+            <div style="font-size: 0.82rem; font-weight: 700; color: var(--text-secondary);">+ 사용금액(지출) 또는 기타 입금 기록</div>
+            <div class="form-row">
+              <input type="date" id="ledgerDate" class="input" required style="width: 145px;" />
+              <select id="ledgerType" class="select">
+                <option value="expense">사용금액 (지출)</option>
+                <option value="income">기타 입금 (노쇼/게스트 등)</option>
+              </select>
+              <input type="number" id="ledgerAmount" class="input" placeholder="금액 (원)" min="1" required style="flex: 1; min-width: 110px;" />
+            </div>
+            <div class="form-row">
+              <input type="text" id="ledgerMemo" class="input" placeholder="비고 (예: 구장 대관비, 음료수, 팀 조끼 구매 등)" required style="flex: 1;" />
+              <button type="submit" class="btn btn-primary btn-sm">💾 내역 추가</button>
+            </div>
+          </form>
+
+          <div class="table-wrap" style="max-height: 460px; overflow-y: auto;">
+            <table>
+              <thead>
+                <tr>
+                  <th>날짜</th>
+                  <th>구분</th>
+                  <th>금액</th>
+                  <th>비고</th>
+                  <th class="admin-only-cell">관리</th>
+                </tr>
+              </thead>
+              <tbody id="duesLedgerTableBody"></tbody>
+            </table>
+          </div>
         </div>
       </div>
     </section>
