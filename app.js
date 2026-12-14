@@ -921,39 +921,91 @@
   // Render Stats Tab
   function renderStats() {
     const statsMap = computeMemberStats();
+    const completedCount = persisted.matches.filter(m => m.status !== "fixed").length;
 
-    // Find top scorer & top attendance
-    let topScorer = null;
-    let topAttendee = null;
-    persisted.members.forEach(m => {
-      const s = statsMap[m.id];
-      if (!topScorer || s.goals > topScorer.goals) {
-        topScorer = { name: m.name, goals: s.goals };
-      }
-      if (!topAttendee || s.apps > topAttendee.apps) {
-        topAttendee = { name: m.name, apps: s.apps };
+    // 1) 득점왕 TOP 3 (공동 순위 포함)
+    const scorers = persisted.members
+      .map(m => ({ name: m.name, goals: statsMap[m.id]?.goals || 0 }))
+      .filter(x => x.goals > 0)
+      .sort((a, b) => b.goals - a.goals || a.name.localeCompare(b.name, "ko"));
+
+    const rankGroups = [];
+    scorers.forEach(sc => {
+      const last = rankGroups[rankGroups.length - 1];
+      if (last && last.goals === sc.goals) {
+        last.names.push(sc.name);
+      } else if (rankGroups.length < 3) {
+        rankGroups.push({ goals: sc.goals, names: [sc.name] });
       }
     });
+
+    const medals = ["🥇", "🥈", "🥉"];
+    const scorerHtml =
+      rankGroups.length > 0
+        ? rankGroups
+            .map((grp, idx) => {
+              const tied = grp.names.length > 1 ? "공동 " : "";
+              return `<div style="font-size: 0.84rem; font-weight: 700; line-height: 1.45;">
+                ${medals[idx]} ${tied}${idx + 1}위: <span style="color: var(--accent-gold);">${grp.names.map(escapeHtml).join(", ")}</span>
+                <span style="color: var(--text-secondary); font-weight: 600;">(${grp.goals}골)</span>
+              </div>`;
+            })
+            .join("")
+        : `<div class="stat-kpi-val" style="color: var(--accent-gold);">-</div>`;
+
+    // 2) 최다 출석 (공동 인원 모두 집계)
+    const maxApps = Math.max(...persisted.members.map(m => statsMap[m.id]?.apps || 0), 0);
+    const topAttendees =
+      maxApps > 0
+        ? persisted.members
+            .filter(m => (statsMap[m.id]?.apps || 0) === maxApps)
+            .sort((a, b) => a.name.localeCompare(b.name, "ko"))
+        : [];
+
+    const attendanceSummary =
+      maxApps === 0
+        ? "-"
+        : topAttendees.length === 1
+        ? `${escapeHtml(topAttendees[0].name)} (${maxApps}회)`
+        : `${topAttendees.length}명 (${maxApps}회)`;
 
     const totalGoals = Object.values(statsMap).reduce((sum, s) => sum + s.goals, 0);
 
     el.statsHighlights.innerHTML = `
       <div class="stat-kpi">
-        <div class="stat-kpi-label">누적 풋살 경기</div>
-        <div class="stat-kpi-val">${persisted.matches.length}회</div>
+        <div class="stat-kpi-label">완료된 풋살 경기</div>
+        <div class="stat-kpi-val">${completedCount}회</div>
       </div>
       <div class="stat-kpi">
         <div class="stat-kpi-label">등록 정회원</div>
         <div class="stat-kpi-val">${persisted.members.length}명</div>
       </div>
       <div class="stat-kpi">
-        <div class="stat-kpi-label">👑 득점왕 (총 ${totalGoals}골)</div>
-        <div class="stat-kpi-val" style="color: var(--accent-gold);">${topScorer && topScorer.goals > 0 ? `${escapeHtml(topScorer.name)} (${topScorer.goals}골)` : "-"}</div>
+        <div class="stat-kpi-label" style="margin-bottom: 6px;">👑 득점왕 TOP 3 (총 ${totalGoals}골)</div>
+        ${scorerHtml}
       </div>
-      <div class="stat-kpi">
-        <div class="stat-kpi-label">🔥 최다 출석</div>
-        <div class="stat-kpi-val" style="color: var(--accent-emerald);">${topAttendee && topAttendee.apps > 0 ? `${escapeHtml(topAttendee.name)} (${topAttendee.apps}회)` : "-"}</div>
-      </div>`;
+      <div class="stat-kpi" id="topAttendanceCard" style="${maxApps > 0 ? "cursor: pointer; border-color: rgba(16, 185, 129, 0.4);" : ""}" title="${maxApps > 0 ? "클릭하여 최다 출석 인원 보기" : ""}">
+        <div class="stat-kpi-label">🔥 최다 출석 ${maxApps > 0 ? '<span style="color: var(--accent-emerald); font-size: 0.72rem;">(클릭하여 보기 ▼)</span>' : ""}</div>
+        <div class="stat-kpi-val" style="color: var(--accent-emerald);">${attendanceSummary}</div>
+      </div>
+      ${
+        maxApps > 0
+          ? `<div id="topAttendanceDrawer" class="card" style="display: none; grid-column: 1 / -1; padding: 14px; border-color: rgba(16, 185, 129, 0.35); background: var(--bg-card);">
+              <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
+                <strong style="font-size: 0.9rem;">🔥 최다 출석자 명단 (${maxApps}회 · ${topAttendees.length}명)</strong>
+                <button type="button" class="btn btn-sm" id="btnCloseAttendanceDrawer">닫기</button>
+              </div>
+              <div style="display: flex; flex-wrap: wrap; gap: 6px;">
+                ${topAttendees
+                  .map(
+                    m =>
+                      `<span class="brand-badge" style="font-size: 0.82rem; padding: 4px 10px;">${escapeHtml(m.name)}${m.role ? ` (${escapeHtml(m.role)})` : ""}</span>`
+                  )
+                  .join("")}
+              </div>
+            </div>`
+          : ""
+      }`;
 
     const query = ui.statsSearch.trim().toLowerCase();
     const list = persisted.members
@@ -1297,6 +1349,18 @@
     });
 
     // Stats Tab
+    el.statsHighlights.addEventListener("click", e => {
+      const drawer = document.getElementById("topAttendanceDrawer");
+      if (!drawer) return;
+      if (e.target.closest("#btnCloseAttendanceDrawer")) {
+        drawer.style.display = "none";
+        return;
+      }
+      if (e.target.closest("#topAttendanceCard")) {
+        drawer.style.display = drawer.style.display === "none" ? "block" : "none";
+      }
+    });
+
     el.statsSearch.addEventListener("input", e => {
       ui.statsSearch = e.target.value;
       renderStats();
