@@ -148,6 +148,11 @@
               <div class="goal-picker" id="goalPickerList"></div>
             </div>
 
+            <div style="margin-top: 10px;">
+              <div style="font-size: 0.82rem; font-weight: 700; color: var(--text-secondary); margin-bottom: 4px;">🎯 개인별 도움 기록 (클릭하여 +1 / -1)</div>
+              <div class="goal-picker" id="assistPickerList"></div>
+            </div>
+
             <div class="form-row" style="margin-top: 12px;">
               <input type="text" id="matchMemo" class="input" placeholder="메모 (예: 구장 컨디션, 특이사항 등)" style="flex: 1; min-width: 180px;" />
               <button type="button" class="btn btn-gold" id="btnSaveFixedOnly" title="경기 전 팀 편성만 먼저 저장합니다">📌 팀 편성만 저장</button>
@@ -209,6 +214,7 @@
                 <th class="admin-only-cell">등급 (점수)</th>
                 <th>참여 횟수</th>
                 <th>득점 횟수</th>
+                <th>도움 횟수</th>
                 <th>경기당 득점</th>
                 <th>최근 참석일</th>
                 <th class="admin-only-cell">관리</th>
@@ -336,6 +342,34 @@
           <label style="display: block; font-size: 0.8rem; color: var(--text-secondary); margin-bottom: 4px;">역할 (선택)</label>
           <input type="text" id="editMemberRole" class="input" placeholder="예: 회장, 총무, 비선실세" style="width: 100%;" />
         </div>
+        <div style="background: var(--bg-card); border: 1px solid var(--border-color); border-radius: 10px; padding: 10px;">
+          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; font-size: 0.8rem;">
+            <strong style="color: var(--text-secondary);">5대 역량 스탯 (각 1~10점)</strong>
+            <span id="editStatTotalLabel" style="color: var(--accent-emerald); font-weight: 800;">총점 30 / 50</span>
+          </div>
+          <div style="display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; text-align: center;">
+            <div>
+              <label style="display: block; font-size: 0.7rem; color: var(--text-secondary); margin-bottom: 3px;">활동량</label>
+              <input type="number" id="editStatStamina" class="input stat-edit-input" min="1" max="10" value="6" style="width: 100%; text-align: center; padding: 5px 2px;" />
+            </div>
+            <div>
+              <label style="display: block; font-size: 0.7rem; color: var(--text-secondary); margin-bottom: 3px;">순발력</label>
+              <input type="number" id="editStatSpeed" class="input stat-edit-input" min="1" max="10" value="6" style="width: 100%; text-align: center; padding: 5px 2px;" />
+            </div>
+            <div>
+              <label style="display: block; font-size: 0.7rem; color: var(--text-secondary); margin-bottom: 3px;">팀웍</label>
+              <input type="number" id="editStatTeamwork" class="input stat-edit-input" min="1" max="10" value="6" style="width: 100%; text-align: center; padding: 5px 2px;" />
+            </div>
+            <div>
+              <label style="display: block; font-size: 0.7rem; color: var(--text-secondary); margin-bottom: 3px;">공격</label>
+              <input type="number" id="editStatAttack" class="input stat-edit-input" min="1" max="10" value="6" style="width: 100%; text-align: center; padding: 5px 2px;" />
+            </div>
+            <div>
+              <label style="display: block; font-size: 0.7rem; color: var(--text-secondary); margin-bottom: 3px;">수비</label>
+              <input type="number" id="editStatDefense" class="input stat-edit-input" min="1" max="10" value="6" style="width: 100%; text-align: center; padding: 5px 2px;" />
+            </div>
+          </div>
+        </div>
         <div style="display: flex; justify-content: space-between; gap: 8px; margin-top: 6px;">
           <button type="button" class="btn btn-danger" id="btnDeleteMember">삭제</button>
           <div style="display: flex; gap: 8px; margin-left: auto;">
@@ -344,6 +378,17 @@
           </div>
         </div>
       </form>
+    </div>
+  </div>
+
+  <!-- Player Pentagon Radar Modal -->
+  <div class="modal-backdrop" id="statRadarModal">
+    <div class="modal" style="max-width: 420px;">
+      <div class="modal-header">
+        <h3 id="statRadarTitle" style="font-size: 1.05rem; font-weight: 800;">📊 선수 역량 스탯</h3>
+        <button type="button" class="btn btn-sm" id="btnCloseStatRadar">✕</button>
+      </div>
+      <div id="statRadarBody" style="display: flex; flex-direction: column; align-items: center; gap: 12px;"></div>
     </div>
   </div>
 

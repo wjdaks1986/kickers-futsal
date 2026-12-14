@@ -51,6 +51,19 @@
     };
   }
 
+  function mergeMemberStats(members) {
+    return members.map(m => {
+      if (m.stats && typeof m.stats === "object") return m;
+      const def = defaultMembers.find(d => d.id === m.id || d.name === m.name);
+      return {
+        ...m,
+        stats: def
+          ? { ...def.stats }
+          : { stamina: 6, speed: 6, teamwork: 6, attack: 6, defense: 6 }
+      };
+    });
+  }
+
   function loadState() {
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
@@ -58,7 +71,7 @@
         const parsed = JSON.parse(raw);
         if (Array.isArray(parsed.members) && Array.isArray(parsed.matches)) {
           return {
-            members: parsed.members,
+            members: mergeMemberStats(parsed.members),
             matches: parsed.matches,
             dues: normalizeDues(parsed.dues)
           };
@@ -112,7 +125,7 @@
       const data = await res.json();
       if (data && Array.isArray(data.members)) {
         persisted = {
-          members: data.members,
+          members: mergeMemberStats(data.members),
           matches: Array.isArray(data.matches) ? data.matches : [],
           dues: normalizeDues(data.dues)
         };
@@ -150,6 +163,7 @@
     guests: [], // { id, name, gradeId, score, isGuest: true }
     currentTeams: null, // [{ name, score, players }]
     currentGoals: {}, // { playerId: number }
+    currentAssists: {}, // { playerId: number }
     editingMatchId: null,
     attendanceSearch: "",
     attendanceGrade: "ALL",
@@ -180,6 +194,7 @@
     fixPanel: document.getElementById("fixPanel"),
     teamScoreInputs: document.getElementById("teamScoreInputs"),
     goalPickerList: document.getElementById("goalPickerList"),
+    assistPickerList: document.getElementById("assistPickerList"),
     matchMemo: document.getElementById("matchMemo"),
     btnSaveFixedOnly: document.getElementById("btnSaveFixedOnly"),
     btnSaveMatch: document.getElementById("btnSaveMatch"),
@@ -206,6 +221,16 @@
     editMemberGrade: document.getElementById("editMemberGrade"),
     editMemberPosition: document.getElementById("editMemberPosition"),
     editMemberRole: document.getElementById("editMemberRole"),
+    editStatStamina: document.getElementById("editStatStamina"),
+    editStatSpeed: document.getElementById("editStatSpeed"),
+    editStatTeamwork: document.getElementById("editStatTeamwork"),
+    editStatAttack: document.getElementById("editStatAttack"),
+    editStatDefense: document.getElementById("editStatDefense"),
+    editStatTotalLabel: document.getElementById("editStatTotalLabel"),
+    statRadarModal: document.getElementById("statRadarModal"),
+    statRadarTitle: document.getElementById("statRadarTitle"),
+    statRadarBody: document.getElementById("statRadarBody"),
+    btnCloseStatRadar: document.getElementById("btnCloseStatRadar"),
     btnDeleteMember: document.getElementById("btnDeleteMember"),
     btnCloseModal: document.getElementById("btnCloseModal"),
     btnCancelModal: document.getElementById("btnCancelModal"),
@@ -244,6 +269,155 @@
     el.historyCountBadge.textContent = persisted.matches.length;
     el.memberCountBadge.textContent = persisted.members.length;
     el.headerMemberCount.textContent = persisted.members.length;
+  }
+
+  const STAT_AXES = [
+    { key: "stamina",  label: "활동량" },
+    { key: "speed",    label: "순발력" },
+    { key: "attack",   label: "공격" },
+    { key: "defense",  label: "수비" },
+    { key: "teamwork", label: "팀웍" }
+  ];
+
+  function getPlayerStats(player) {
+    const member = persisted.members.find(m => m.id === player.id);
+    if (member && member.stats) {
+      return {
+        stamina: Number(member.stats.stamina) || 6,
+        speed: Number(member.stats.speed) || 6,
+        teamwork: Number(member.stats.teamwork) || 6,
+        attack: Number(member.stats.attack) || 6,
+        defense: Number(member.stats.defense) || 6
+      };
+    }
+    const base = Math.max(1, Math.min(10, Math.round((Number(player.score) || 12) / 2)));
+    return { stamina: base, speed: base, teamwork: base, attack: base, defense: base };
+  }
+
+  function calcTeamAvgStats(players) {
+    if (!players || players.length === 0) {
+      return { stamina: 0, speed: 0, teamwork: 0, attack: 0, defense: 0, totalAvg: 0 };
+    }
+    const sum = { stamina: 0, speed: 0, teamwork: 0, attack: 0, defense: 0 };
+    players.forEach(p => {
+      const st = getPlayerStats(p);
+      sum.stamina += st.stamina;
+      sum.speed += st.speed;
+      sum.teamwork += st.teamwork;
+      sum.attack += st.attack;
+      sum.defense += st.defense;
+    });
+    const n = players.length;
+    const avg = {
+      stamina: sum.stamina / n,
+      speed: sum.speed / n,
+      teamwork: sum.teamwork / n,
+      attack: sum.attack / n,
+      defense: sum.defense / n
+    };
+    avg.totalAvg = avg.stamina + avg.speed + avg.teamwork + avg.attack + avg.defense;
+    return avg;
+  }
+
+  function buildPentagonSvg(datasets, size = 240, showAxisNumbers = false) {
+    const cx = size / 2;
+    const cy = size / 2 + 4;
+    const r = size * 0.34;
+    const maxVal = 10;
+
+    const pt = (idx, ratio) => {
+      const angle = -Math.PI / 2 + (idx * 2 * Math.PI) / 5;
+      return [cx + r * ratio * Math.cos(angle), cy + r * ratio * Math.sin(angle)];
+    };
+
+    const rings = [0.2, 0.4, 0.6, 0.8, 1.0]
+      .map(ratio => {
+        const pts = STAT_AXES.map((_, i) => pt(i, ratio).map(v => v.toFixed(1)).join(",")).join(" ");
+        return `<polygon points="${pts}" fill="none" stroke="#263447" stroke-width="1" />`;
+      })
+      .join("");
+
+    const spokes = STAT_AXES.map((_, i) => {
+      const [x, y] = pt(i, 1);
+      return `<line x1="${cx}" y1="${cy}" x2="${x.toFixed(1)}" y2="${y.toFixed(1)}" stroke="#263447" stroke-width="1" />`;
+    }).join("");
+
+    const labels = STAT_AXES.map((ax, i) => {
+      const [x, y] = pt(i, 1.24);
+      const valText =
+        showAxisNumbers && datasets.length === 1
+          ? ` (${Number(datasets[0].values[i]).toFixed(0)})`
+          : "";
+      return `<text x="${x.toFixed(1)}" y="${(y + 4).toFixed(1)}" text-anchor="middle" fill="#cbd5e1" font-size="${size < 200 ? 10 : 11.5}" font-weight="700">${ax.label}${valText}</text>`;
+    }).join("");
+
+    const polys = datasets
+      .map(ds => {
+        const pts = ds.values
+          .map((val, i) => {
+            const ratio = Math.max(0.05, Math.min(1, val / maxVal));
+            return pt(i, ratio).map(v => v.toFixed(1)).join(",");
+          })
+          .join(" ");
+        const dots = ds.values
+          .map((val, i) => {
+            const ratio = Math.max(0.05, Math.min(1, val / maxVal));
+            const [dx, dy] = pt(i, ratio);
+            return `<circle cx="${dx.toFixed(1)}" cy="${dy.toFixed(1)}" r="${size < 200 ? 2.5 : 3.5}" fill="${ds.color}" />`;
+          })
+          .join("");
+        return `<polygon points="${pts}" fill="${ds.fill}" stroke="${ds.color}" stroke-width="2" stroke-linejoin="round" />${dots}`;
+      })
+      .join("");
+
+    return `<svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" style="display:block; max-width:100%; height:auto;">
+      ${rings}
+      ${spokes}
+      ${polys}
+      ${labels}
+    </svg>`;
+  }
+
+  function openStatRadarModal(memberId) {
+    const m = persisted.members.find(x => x.id === memberId);
+    if (!m || !ui.isAdmin) return;
+    const g = getGrade(m.gradeId);
+    const st = getPlayerStats(m);
+    const total = st.stamina + st.speed + st.teamwork + st.attack + st.defense;
+
+    el.statRadarTitle.innerHTML = `📊 ${escapeHtml(m.name)} <span class="grade-badge ${g.css}" style="margin-left:6px;">${g.id}</span>`;
+    const values = STAT_AXES.map(ax => st[ax.key]);
+    const svg = buildPentagonSvg(
+      [{ label: m.name, color: "#10b981", fill: "rgba(16, 185, 129, 0.25)", values }],
+      270,
+      true
+    );
+
+    const pills = [
+      { name: "활동량(체력)", val: st.stamina },
+      { name: "순발력(스피드)", val: st.speed },
+      { name: "팀웍(패스)", val: st.teamwork },
+      { name: "공격(결정력)", val: st.attack },
+      { name: "수비(마킹)", val: st.defense }
+    ]
+      .map(
+        item =>
+          `<div style="background: var(--bg-card); border: 1px solid var(--border-color); border-radius: 8px; padding: 6px 10px; font-size: 0.8rem; display: flex; justify-content: space-between;">
+            <span style="color: var(--text-secondary);">${item.name}</span>
+            <strong style="color: var(--accent-emerald);">${item.val} / 10</strong>
+          </div>`
+      )
+      .join("");
+
+    el.statRadarBody.innerHTML = `
+      <div style="font-size: 0.86rem; color: var(--text-secondary);">
+        포지션: <strong style="color: var(--text-primary);">${escapeHtml(m.position)}</strong> ·
+        5대 역량 총점: <strong style="color: var(--accent-gold);">${total} / 50점</strong>
+      </div>
+      ${svg}
+      <div style="width: 100%; display: grid; grid-template-columns: 1fr 1fr; gap: 6px;">${pills}</div>
+    `;
+    el.statRadarModal.classList.add("open");
   }
 
   // Populate Grade Selects & Legend
@@ -377,6 +551,7 @@
     const balanced = window.TeamBalancer.balance(participants, ui.teamCount, randomizeTies);
     ui.currentTeams = balanced;
     ui.currentGoals = {};
+    ui.currentAssists = {};
     renderTeams();
   }
 
@@ -425,10 +600,65 @@
       </div>`
       : "";
 
+    const teamPalette = [
+      { color: "#10b981", fill: "rgba(16, 185, 129, 0.2)" },
+      { color: "#3b82f6", fill: "rgba(59, 130, 246, 0.2)" },
+      { color: "#f59e0b", fill: "rgba(245, 158, 11, 0.2)" }
+    ];
+
+    const teamStatAverages = ui.currentTeams.map(t => calcTeamAvgStats(t.players));
+
+    const comparisonRadarHtml = ui.isAdmin
+      ? (() => {
+          const datasets = ui.currentTeams.map((t, idx) => ({
+            label: t.name,
+            color: teamPalette[idx]?.color || "#10b981",
+            fill: teamPalette[idx]?.fill || "rgba(16, 185, 129, 0.2)",
+            values: STAT_AXES.map(ax => teamStatAverages[idx][ax.key])
+          }));
+          const legendHtml = ui.currentTeams
+            .map((t, idx) => {
+              const col = teamPalette[idx]?.color || "#10b981";
+              return `<span style="display:inline-flex; align-items:center; gap:5px; font-size:0.78rem; font-weight:700;">
+                <span style="width:10px; height:10px; border-radius:50%; background:${col}; display:inline-block;"></span>
+                ${escapeHtml(t.name)} (평균 ${teamStatAverages[idx].totalAvg.toFixed(1)}/50)
+              </span>`;
+            })
+            .join("");
+          return `
+          <div style="background: var(--bg-card); border: 1px solid var(--border-color); border-radius: 12px; padding: 12px; margin-bottom: 14px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-around; gap: 12px;">
+            <div style="display: flex; flex-direction: column; gap: 6px;">
+              <strong style="font-size: 0.9rem;">📊 팀별 5대 역량 밸런스 비교</strong>
+              <span style="font-size: 0.76rem; color: var(--text-secondary);">팀원 평균(10점 만점) 기준 오각형 비교</span>
+              <div style="display: flex; flex-direction: column; gap: 4px; margin-top: 4px;">${legendHtml}</div>
+            </div>
+            ${buildPentagonSvg(datasets, 200, false)}
+          </div>`;
+        })()
+      : "";
+
     const teamCardsHtml = ui.currentTeams
       .map((team, tIdx) => {
         const total = team.players.reduce((s, p) => s + p.score, 0);
         const avg = team.players.length ? (total / team.players.length).toFixed(1) : "0.0";
+        const tAvg = teamStatAverages[tIdx];
+        const pal = teamPalette[tIdx] || teamPalette[0];
+
+        const teamRadarBlock = ui.isAdmin
+          ? `<div style="display: flex; align-items: center; gap: 8px; background: var(--bg-secondary); border: 1px solid var(--border-color); border-radius: 8px; padding: 6px 8px; margin-bottom: 8px;">
+              ${buildPentagonSvg(
+                [{ label: team.name, color: pal.color, fill: pal.fill, values: STAT_AXES.map(ax => tAvg[ax.key]) }],
+                120,
+                false
+              )}
+              <div style="font-size: 0.72rem; color: var(--text-secondary); line-height: 1.55; flex: 1;">
+                <div><strong style="color: var(--text-primary);">역량 평균</strong> <span style="color: ${pal.color}; font-weight: 800;">${tAvg.totalAvg.toFixed(1)}/50</span></div>
+                <div>체력 <strong>${tAvg.stamina.toFixed(1)}</strong> · 스피드 <strong>${tAvg.speed.toFixed(1)}</strong></div>
+                <div>팀웍 <strong>${tAvg.teamwork.toFixed(1)}</strong> · 공격 <strong>${tAvg.attack.toFixed(1)}</strong></div>
+                <div>수비 <strong>${tAvg.defense.toFixed(1)}</strong></div>
+              </div>
+            </div>`
+          : "";
 
         const playersHtml = team.players
           .map((p, pIdx) => {
@@ -468,12 +698,13 @@
             <span class="team-name">${escapeHtml(team.name)}</span>
             <span class="team-stats">${team.players.length}명${ui.isAdmin ? ` · ${total}점 (평균 ${avg})` : ""}</span>
           </div>
+          ${teamRadarBlock}
           <div class="team-player-list">${playersHtml}</div>
         </div>`;
       })
       .join("");
 
-    el.teamsOutputArea.innerHTML = summaryHtml + `<div class="teams-container">${teamCardsHtml}</div>`;
+    el.teamsOutputArea.innerHTML = summaryHtml + comparisonRadarHtml + `<div class="teams-container">${teamCardsHtml}</div>`;
     if (ui.isAdmin) renderFixPanel();
   }
 
@@ -508,6 +739,22 @@
         </div>`;
       })
       .join("");
+
+    if (el.assistPickerList) {
+      el.assistPickerList.innerHTML = allPlayers
+        .map(p => {
+          const count = ui.currentAssists[p.id] || 0;
+          return `
+          <div class="goal-chip" style="${count > 0 ? "border-color: var(--accent-blue); background: var(--accent-blue-dim);" : ""}">
+            <span style="font-size: 0.7rem; color: var(--text-secondary);">[${p.teamLabel}]</span>
+            <span>${escapeHtml(p.name)}</span>
+            <button type="button" data-assist-dec="${escapeHtml(p.id)}">-</button>
+            <strong style="min-width: 14px; text-align: center;">${count}</strong>
+            <button type="button" data-assist-inc="${escapeHtml(p.id)}">+</button>
+          </div>`;
+        })
+        .join("");
+    }
   }
 
   function copyMatchText(matchObj) {
@@ -722,10 +969,14 @@
     const stadium = el.matchStadium.value.trim() || clubInfo.stadium;
     const memo = el.matchMemo.value.trim();
 
-    // Clean goals > 0
+    // Clean goals & assists > 0
     const goals = {};
     Object.entries(ui.currentGoals).forEach(([pid, count]) => {
       if (count > 0) goals[pid] = count;
+    });
+    const assists = {};
+    Object.entries(ui.currentAssists).forEach(([pid, count]) => {
+      if (count > 0) assists[pid] = count;
     });
 
     const matchRecord = {
@@ -747,7 +998,8 @@
           isGuest: Boolean(p.isGuest)
         }))
       })),
-      goals: status === "fixed" ? {} : goals
+      goals: status === "fixed" ? {} : goals,
+      assists: status === "fixed" ? {} : assists
     };
 
     if (ui.editingMatchId) {
@@ -766,6 +1018,7 @@
     ui.editingMatchId = null;
     ui.currentTeams = null;
     ui.currentGoals = {};
+    ui.currentAssists = {};
     el.matchMemo.value = "";
     el.editingMatchBanner.style.display = "none";
     renderTeams();
@@ -809,6 +1062,7 @@
       players: t.players.map(p => ({ ...p }))
     }));
     ui.currentGoals = { ...(match.goals || {}) };
+    ui.currentAssists = { ...(match.assists || {}) };
 
     el.editingMatchLabel.textContent = `✏️ ${match.date} 경기 편성/결과 수정 중`;
     el.editingMatchBanner.style.display = "flex";
@@ -824,6 +1078,7 @@
     ui.editingMatchId = null;
     ui.currentTeams = null;
     ui.currentGoals = {};
+    ui.currentAssists = {};
     el.matchMemo.value = "";
     el.editingMatchBanner.style.display = "none";
     renderTeams();
@@ -847,6 +1102,7 @@
       .map(match => {
         const totalParticipants = match.teams.reduce((s, t) => s + t.players.length, 0);
         const goalEntries = Object.entries(match.goals || {});
+        const assistEntries = Object.entries(match.assists || {});
 
         // Lookup player name from match teams
         const playerMap = {};
@@ -863,6 +1119,14 @@
                 .map(([pid, cnt]) => `${escapeHtml(playerMap[pid] || "선수")} ${cnt}골`)
                 .join(" · ")
             : "득점 기록 없음";
+
+        const assistSummary =
+          assistEntries.length > 0
+            ? assistEntries
+                .sort((a, b) => b[1] - a[1])
+                .map(([pid, cnt]) => `${escapeHtml(playerMap[pid] || "선수")} ${cnt}도움`)
+                .join(" · ")
+            : "도움 기록 없음";
 
         const teamsHtml = match.teams
           .map((t, idx) => {
@@ -920,8 +1184,9 @@
             </div>
           </div>
           <div class="history-teams">${teamsHtml}</div>
-          <div style="margin-top: 10px; font-size: 0.82rem; color: var(--text-secondary);">
-            ⚽ <strong>득점자:</strong> ${isFixed ? "경기 진행 후 결과를 입력해 주세요." : goalSummary}
+          <div style="margin-top: 10px; font-size: 0.82rem; color: var(--text-secondary); display: flex; flex-direction: column; gap: 4px;">
+            <div>⚽ <strong>득점자:</strong> ${isFixed ? "경기 진행 후 결과를 입력해 주세요." : goalSummary}</div>
+            ${!isFixed ? `<div>🎯 <strong>도움:</strong> ${assistSummary}</div>` : ""}
           </div>
         </div>`;
       })
@@ -932,7 +1197,7 @@
   function computeMemberStats() {
     const stats = {};
     persisted.members.forEach(m => {
-      stats[m.id] = { apps: 0, goals: 0, lastDate: "-" };
+      stats[m.id] = { apps: 0, goals: 0, assists: 0, lastDate: "-" };
     });
 
     const sortedMatches = [...persisted.matches]
@@ -952,6 +1217,11 @@
       Object.entries(match.goals || {}).forEach(([pid, cnt]) => {
         if (stats[pid]) {
           stats[pid].goals += Number(cnt) || 0;
+        }
+      });
+      Object.entries(match.assists || {}).forEach(([pid, cnt]) => {
+        if (stats[pid]) {
+          stats[pid].assists += Number(cnt) || 0;
         }
       });
     });
@@ -1011,6 +1281,36 @@
         : `${topAttendees.length}명 (${maxApps}회)`;
 
     const totalGoals = Object.values(statsMap).reduce((sum, s) => sum + s.goals, 0);
+    const totalAssists = Object.values(statsMap).reduce((sum, s) => sum + s.assists, 0);
+
+    // 도움왕 TOP 3 (공동 순위 포함)
+    const assisters = persisted.members
+      .map(m => ({ name: m.name, assists: statsMap[m.id]?.assists || 0 }))
+      .filter(x => x.assists > 0)
+      .sort((a, b) => b.assists - a.assists || a.name.localeCompare(b.name, "ko"));
+
+    const assistRankGroups = [];
+    assisters.forEach(as => {
+      const last = assistRankGroups[assistRankGroups.length - 1];
+      if (last && last.assists === as.assists) {
+        last.names.push(as.name);
+      } else if (assistRankGroups.length < 3) {
+        assistRankGroups.push({ assists: as.assists, names: [as.name] });
+      }
+    });
+
+    const assistHtml =
+      assistRankGroups.length > 0
+        ? assistRankGroups
+            .map((grp, idx) => {
+              const tied = grp.names.length > 1 ? "공동 " : "";
+              return `<div style="font-size: 0.84rem; font-weight: 700; line-height: 1.45;">
+                ${medals[idx]} ${tied}${idx + 1}위: <span style="color: #60a5fa;">${grp.names.map(escapeHtml).join(", ")}</span>
+                <span style="color: var(--text-secondary); font-weight: 600;">(${grp.assists}도움)</span>
+              </div>`;
+            })
+            .join("")
+        : `<div class="stat-kpi-val" style="color: #60a5fa;">-</div>`;
 
     el.statsHighlights.innerHTML = `
       <div class="stat-kpi">
@@ -1024,6 +1324,10 @@
       <div class="stat-kpi">
         <div class="stat-kpi-label" style="margin-bottom: 6px;">👑 득점왕 TOP 3 (총 ${totalGoals}골)</div>
         ${scorerHtml}
+      </div>
+      <div class="stat-kpi">
+        <div class="stat-kpi-label" style="margin-bottom: 6px;">🎯 도움왕 TOP 3 (총 ${totalAssists}도움)</div>
+        ${assistHtml}
       </div>
       <div class="stat-kpi" id="topAttendanceCard" style="${maxApps > 0 ? "cursor: pointer; border-color: rgba(16, 185, 129, 0.4);" : ""}" title="${maxApps > 0 ? "클릭하여 최다 출석 인원 보기" : ""}">
         <div class="stat-kpi-label">🔥 최다 출석 ${maxApps > 0 ? '<span style="color: var(--accent-emerald); font-size: 0.72rem;">(클릭하여 보기 ▼)</span>' : ""}</div>
@@ -1078,9 +1382,15 @@
           <td class="admin-only-cell">${ui.isAdmin ? `<span class="grade-badge ${m.gradeCss}">${m.gradeId}</span> <span style="color: var(--text-secondary); font-size: 0.78rem;">(${m.gradeScore}점)</span>` : ""}</td>
           <td><strong>${m.apps}</strong>회</td>
           <td><strong style="color: var(--accent-emerald);">${m.goals}</strong>골</td>
+          <td><strong style="color: #60a5fa;">${m.assists}</strong>도움</td>
           <td style="color: var(--text-secondary);">${gpg}</td>
           <td style="color: var(--text-secondary);">${escapeHtml(m.lastDate)}</td>
-          <td class="admin-only-cell"><button type="button" class="btn btn-sm" data-edit-member="${escapeHtml(m.id)}">수정</button></td>
+          <td class="admin-only-cell">
+            <div style="display: flex; gap: 4px;">
+              <button type="button" class="btn btn-gold btn-sm" data-stat-member="${escapeHtml(m.id)}">📊 스탯</button>
+              <button type="button" class="btn btn-sm" data-edit-member="${escapeHtml(m.id)}">수정</button>
+            </div>
+          </td>
         </tr>`;
       })
       .join("");
@@ -1193,27 +1503,51 @@
     }
   }
 
+  function updateEditStatTotal() {
+    const sum =
+      (Number(el.editStatStamina.value) || 0) +
+      (Number(el.editStatSpeed.value) || 0) +
+      (Number(el.editStatTeamwork.value) || 0) +
+      (Number(el.editStatAttack.value) || 0) +
+      (Number(el.editStatDefense.value) || 0);
+    if (el.editStatTotalLabel) {
+      el.editStatTotalLabel.textContent = `총점 ${sum} / 50`;
+    }
+  }
+
   // Member Modal
   function openMemberModal(memberId) {
     if (memberId) {
       const m = persisted.members.find(x => x.id === memberId);
       if (!m) return;
+      const st = getPlayerStats(m);
       el.memberModalTitle.textContent = "선수 정보 수정";
       el.editMemberId.value = m.id;
       el.editMemberName.value = m.name;
       el.editMemberGrade.value = m.gradeId;
       el.editMemberPosition.value = m.position || "ALA";
       el.editMemberRole.value = m.role || "";
+      el.editStatStamina.value = st.stamina;
+      el.editStatSpeed.value = st.speed;
+      el.editStatTeamwork.value = st.teamwork;
+      el.editStatAttack.value = st.attack;
+      el.editStatDefense.value = st.defense;
       el.btnDeleteMember.style.display = "inline-flex";
     } else {
       el.memberModalTitle.textContent = "새 정회원 추가";
       el.editMemberId.value = "";
       el.editMemberName.value = "";
-      el.editMemberGrade.value = "B";
+      el.editMemberGrade.value = "A";
       el.editMemberPosition.value = "ALA";
       el.editMemberRole.value = "";
+      el.editStatStamina.value = 6;
+      el.editStatSpeed.value = 6;
+      el.editStatTeamwork.value = 6;
+      el.editStatAttack.value = 6;
+      el.editStatDefense.value = 6;
       el.btnDeleteMember.style.display = "none";
     }
+    updateEditStatTotal();
     el.memberModal.classList.add("open");
   }
 
@@ -1252,6 +1586,7 @@
         t.players = t.players.filter(p => p.id !== playerId);
       });
       delete ui.currentGoals[playerId];
+      delete ui.currentAssists[playerId];
       renderTeams();
     }
 
@@ -1368,6 +1703,7 @@
             ui.selectedMemberIds.delete(removed.id);
           }
           delete ui.currentGoals[removed.id];
+          delete ui.currentAssists[removed.id];
           renderAttendance();
           renderGuests();
           renderTeams();
@@ -1468,6 +1804,22 @@
       }
     });
 
+    if (el.assistPickerList) {
+      el.assistPickerList.addEventListener("click", e => {
+        const inc = e.target.closest("[data-assist-inc]");
+        const dec = e.target.closest("[data-assist-dec]");
+        if (inc) {
+          const pid = inc.dataset.assistInc;
+          ui.currentAssists[pid] = (ui.currentAssists[pid] || 0) + 1;
+          renderFixPanel();
+        } else if (dec) {
+          const pid = dec.dataset.assistDec;
+          ui.currentAssists[pid] = Math.max(0, (ui.currentAssists[pid] || 0) - 1);
+          renderFixPanel();
+        }
+      });
+    }
+
     el.historyList.addEventListener("click", e => {
       const exportBtn = e.target.closest("[data-export-match]");
       if (exportBtn) {
@@ -1515,14 +1867,34 @@
     });
 
     el.statsTableBody.addEventListener("click", e => {
+      const statBtn = e.target.closest("[data-stat-member]");
+      if (statBtn) {
+        openStatRadarModal(statBtn.dataset.statMember);
+        return;
+      }
       const btn = e.target.closest("[data-edit-member]");
       if (!btn) return;
       openMemberModal(btn.dataset.editMember);
     });
 
+    if (el.btnCloseStatRadar) {
+      el.btnCloseStatRadar.addEventListener("click", () => el.statRadarModal.classList.remove("open"));
+    }
+    if (el.statRadarModal) {
+      el.statRadarModal.addEventListener("click", e => {
+        if (e.target === el.statRadarModal) el.statRadarModal.classList.remove("open");
+      });
+    }
+
     el.btnNewMember.addEventListener("click", () => openMemberModal(null));
     el.btnCloseModal.addEventListener("click", closeMemberModal);
     el.btnCancelModal.addEventListener("click", closeMemberModal);
+
+    el.memberForm.addEventListener("input", e => {
+      if (e.target.classList.contains("stat-edit-input")) {
+        updateEditStatTotal();
+      }
+    });
 
     el.memberForm.addEventListener("submit", e => {
       e.preventDefault();
@@ -1531,6 +1903,14 @@
       const gradeId = el.editMemberGrade.value;
       const position = el.editMemberPosition.value;
       const role = el.editMemberRole.value.trim();
+      const clampStat = v => Math.max(1, Math.min(10, Number(v) || 6));
+      const stats = {
+        stamina: clampStat(el.editStatStamina.value),
+        speed: clampStat(el.editStatSpeed.value),
+        teamwork: clampStat(el.editStatTeamwork.value),
+        attack: clampStat(el.editStatAttack.value),
+        defense: clampStat(el.editStatDefense.value)
+      };
       if (!name) return;
 
       if (id) {
@@ -1540,6 +1920,7 @@
           target.gradeId = gradeId;
           target.position = position;
           target.role = role;
+          target.stats = stats;
         }
         showToast("선수 정보가 수정되었습니다.");
       } else {
@@ -1549,7 +1930,8 @@
           role,
           gradeId,
           position,
-          isRegular: true
+          isRegular: true,
+          stats
         });
         showToast("새 정회원이 추가되었습니다.");
       }
@@ -1557,6 +1939,7 @@
       closeMemberModal();
       renderStats();
       renderAttendance();
+      renderTeams();
     });
 
     el.btnDeleteMember.addEventListener("click", () => {
