@@ -30,7 +30,6 @@
       <div class="club-officers">
         <div class="officer-pill">👑 회장 <strong>한진호</strong></div>
         <div class="officer-pill">💼 총무 <strong>유효선</strong></div>
-        <div class="officer-pill shadow-vip">🕶️ 비선실세 <strong>바비</strong></div>
         <span class="officer-pill" id="syncStatusBadge" title="데이터 동기화 상태">💾 로컬 모드</span>
         <button type="button" class="btn btn-sm" id="btnAdminAuth">🔒 관리자 로그인</button>
       </div>
@@ -42,7 +41,7 @@
       ⚖️ 팀 편성 &amp; 픽스
     </button>
     <button class="nav-tab active" data-tab="history">
-      📅 최근 풋살 기록 <span class="tab-count" id="historyCountBadge">0</span>
+      📅 경기 기록 <span class="tab-count" id="historyCountBadge">0</span>
     </button>
     <button class="nav-tab" data-tab="stats">
       📊 선수 통계 &amp; 명단 <span class="tab-count" id="memberCountBadge">32</span>
@@ -170,12 +169,12 @@
       </div>
     </section>
 
-    <!-- TAB 2: 최근 풋살 기록 -->
+    <!-- TAB 2: 경기 기록 -->
     <section id="tab-history" class="tab-panel active">
       <div class="card-header" style="margin-bottom: 14px;">
         <div>
-          <h2 style="font-size: 1.15rem; font-weight: 800;">📅 최근 풋살 기록</h2>
-          <p style="font-size: 0.82rem; color: var(--text-secondary);">픽스되어 운영된 매치 내역과 팀별 스코어, 득점자 기록입니다.</p>
+          <h2 style="font-size: 1.15rem; font-weight: 800;">📅 경기 기록</h2>
+          <p style="font-size: 0.82rem; color: var(--text-secondary);">카드를 클릭하면 팀별 세부 참여자와 득점·도움 기록이 펼쳐집니다.</p>
         </div>
       </div>
       <div id="historyList" class="history-list"></div>
@@ -194,9 +193,12 @@
       </div>
 
       <div class="card">
-        <div class="card-header">
-          <div class="card-title">📋 정회원 명단 &amp; 개인 누적 기록</div>
-          <div class="admin-only" style="display: flex; flex-wrap: wrap; gap: 8px;">
+        <div class="card-header" id="statsRosterToggleHeader" style="cursor: pointer; margin-bottom: 0;">
+          <div class="card-title">
+            📋 정회원 명단 &amp; 개인 누적 기록
+            <span id="statsRosterToggleIcon" style="font-size: 0.78rem; color: var(--accent-emerald);">펼치기 ▼</span>
+          </div>
+          <div class="admin-only" style="display: flex; flex-wrap: wrap; gap: 8px;" onclick="event.stopPropagation();">
             <button type="button" class="btn btn-primary btn-sm" id="btnNewMember">+ 정회원 추가</button>
             <button type="button" class="btn btn-sm" id="btnExportData">⬇️ 백업(JSON)</button>
             <label class="btn btn-sm" style="cursor: pointer;">
@@ -207,28 +209,30 @@
           </div>
         </div>
 
-        <div class="roster-toolbar">
-          <input type="text" id="statsSearch" class="input" placeholder="이름 또는 역할 검색..." style="flex: 1; min-width: 150px;" />
-        </div>
+        <div id="statsRosterBodyWrap" style="display: none; margin-top: 14px;">
+          <div class="roster-toolbar">
+            <input type="text" id="statsSearch" class="input" placeholder="이름 또는 역할 검색..." style="flex: 1; min-width: 150px;" />
+          </div>
 
-        <div class="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>#</th>
-                <th>이름</th>
-                <th>포지션</th>
-                <th class="admin-only-cell">등급 (점수)</th>
-                <th>참여 횟수</th>
-                <th>득점 횟수</th>
-                <th>도움 횟수</th>
-                <th>경기당 득점</th>
-                <th>최근 참석일</th>
-                <th class="admin-only-cell">관리</th>
-              </tr>
-            </thead>
-            <tbody id="statsTableBody"></tbody>
-          </table>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>#</th>
+                  <th>이름</th>
+                  <th>포지션</th>
+                  <th class="admin-only-cell">등급 (점수)</th>
+                  <th>참여 횟수</th>
+                  <th>득점 횟수</th>
+                  <th>도움 횟수</th>
+                  <th>경기당 득점</th>
+                  <th>최근 참석일</th>
+                  <th class="admin-only-cell">관리</th>
+                </tr>
+              </thead>
+              <tbody id="statsTableBody"></tbody>
+            </table>
+          </div>
         </div>
       </div>
     </section>
@@ -253,28 +257,33 @@
       <div class="stats-highlights" id="duesSummaryCards" style="margin-bottom: 18px;"></div>
 
       <div class="grid-2">
-        <!-- 좌측: 연도별 회비 납부 여부 (26년 / 27년) -->
+        <!-- 좌측: 27년 회비 납부 여부 -->
         <div class="card">
-          <div class="card-header">
-            <div class="card-title">✅ 27년 회비 납부 현황</div>
+          <div class="card-header" id="duesRosterToggleHeader" style="cursor: pointer; margin-bottom: 0;">
+            <div class="card-title">
+              ✅ 27년 회비 납부 현황
+              <span id="duesRosterToggleIcon" style="font-size: 0.78rem; color: var(--accent-emerald);">펼치기 ▼</span>
+            </div>
             <span style="font-size: 0.78rem; color: var(--text-secondary);" id="duesPaidSummaryLabel"></span>
           </div>
-          <div class="roster-toolbar">
-            <input type="text" id="duesSearch" class="input" placeholder="이름 검색..." style="flex: 1;" />
-            <span class="admin-only" style="font-size: 0.76rem; color: var(--accent-emerald);">💡 클릭: 미납↔납부 / 금액 직접 수정 가능</span>
-          </div>
-          <div class="table-wrap" style="max-height: 520px; overflow-y: auto;">
-            <table>
-              <thead>
-                <tr>
-                  <th>#</th>
-                  <th>이름</th>
-                  <th style="text-align: center;">27년 납부</th>
-                  <th style="text-align: right;">납부 금액</th>
-                </tr>
-              </thead>
-              <tbody id="duesMemberTableBody"></tbody>
-            </table>
+          <div id="duesRosterBodyWrap" style="display: none; margin-top: 14px;">
+            <div class="roster-toolbar">
+              <input type="text" id="duesSearch" class="input" placeholder="이름 검색..." style="flex: 1;" />
+              <span class="admin-only" style="font-size: 0.76rem; color: var(--accent-emerald);">💡 클릭: 미납↔납부 / 금액 직접 수정 가능</span>
+            </div>
+            <div class="table-wrap" style="max-height: 520px; overflow-y: auto;">
+              <table>
+                <thead>
+                  <tr>
+                    <th>#</th>
+                    <th>이름</th>
+                    <th style="text-align: center;">27년 납부</th>
+                    <th style="text-align: right;">납부 금액</th>
+                  </tr>
+                </thead>
+                <tbody id="duesMemberTableBody"></tbody>
+              </table>
+            </div>
           </div>
         </div>
 

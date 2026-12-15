@@ -176,6 +176,7 @@
     currentGoals: {}, // { playerId: number }
     currentAssists: {}, // { playerId: number }
     editingMatchId: null,
+    expandedMatchIds: new Set(),
     attendanceSearch: "",
     attendanceGrade: "ALL",
     statsSearch: "",
@@ -1166,37 +1167,52 @@
           .join("");
 
         const isFixed = match.status === "fixed";
+        const isExpanded = ui.expandedMatchIds.has(match.id);
         const statusBadge = isFixed
           ? `<span class="guest-tag" style="padding: 2px 8px; font-size: 0.72rem;">⏳ 팀 픽스 (결과 대기)</span>`
           : `<span class="brand-badge">✅ 경기 완료</span>`;
 
+        const teamResultSummary = match.teams
+          .map(t => {
+            const shortName = t.name.replace(/\s*\(.*?\)/, "");
+            return isFixed
+              ? `${escapeHtml(shortName)} (${t.players.length}명)`
+              : `<strong style="color: var(--text-primary);">${escapeHtml(shortName)}</strong> <span style="color: var(--accent-emerald); font-weight: 800;">${Number(t.score) || 0}골</span>`;
+          })
+          .join(" <span style=\"color: var(--text-muted);\">·</span> ");
+
         return `
-        <div class="history-card">
-          <div class="history-head">
-            <div>
+        <div class="history-card" data-toggle-history="${escapeHtml(match.id)}" style="cursor: pointer;">
+          <div class="history-head" style="${isExpanded ? "" : "margin-bottom: 0; padding-bottom: 0; border-bottom: none;"}">
+            <div style="flex: 1; min-width: 220px;">
               <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
-                <strong style="font-size: 1.05rem;">📅 ${escapeHtml(match.date)}</strong>
+                <strong style="font-size: 1.02rem;">📅 ${escapeHtml(match.date)}</strong>
                 ${statusBadge}
-                <span class="brand-badge">${match.teamCount}팀 운영</span>
-                <span style="font-size: 0.82rem; color: var(--text-secondary);">📍 ${escapeHtml(match.stadium)} (${escapeHtml(match.time)}) · 총 ${totalParticipants}명</span>
+                <span style="font-size: 0.8rem; color: var(--text-secondary);">📍 ${escapeHtml(match.stadium)} (${escapeHtml(match.time)}) · <strong>${totalParticipants}명</strong></span>
               </div>
-              ${match.memo ? `<div style="font-size: 0.8rem; color: var(--text-secondary); margin-top: 4px;">📝 ${escapeHtml(match.memo)}</div>` : ""}
+              <div style="margin-top: 6px; font-size: 0.86rem; display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+                <span>${teamResultSummary}</span>
+                <span style="font-size: 0.74rem; color: var(--accent-emerald); font-weight: 600;">${isExpanded ? "접기 ▲" : "세부 참여자 보기 ▼"}</span>
+              </div>
+              ${match.memo ? `<div style="font-size: 0.78rem; color: var(--text-secondary); margin-top: 4px;">📝 ${escapeHtml(match.memo)}</div>` : ""}
             </div>
-            <div style="display: flex; gap: 6px; flex-wrap: wrap;">
-              <button type="button" class="btn btn-gold btn-sm" data-export-match="${escapeHtml(match.id)}">🖼️ 이미지 저장</button>
-              <button type="button" class="btn btn-sm" data-copy-match="${escapeHtml(match.id)}">📋 텍스트 복사</button>
-              ${
-                ui.isAdmin
-                  ? `<button type="button" class="btn btn-sm" data-edit-match="${escapeHtml(match.id)}">✏️ ${isFixed ? "결과 입력 / 수정" : "편성/결과 수정"}</button>
-                     <button type="button" class="btn btn-danger btn-sm" data-delete-match="${escapeHtml(match.id)}">삭제</button>`
-                  : ""
-              }
-            </div>
+            ${
+              ui.isAdmin
+                ? `<div style="display: flex; gap: 6px; flex-wrap: wrap;" onclick="event.stopPropagation();">
+                    <button type="button" class="btn btn-gold btn-sm" data-export-match="${escapeHtml(match.id)}">🖼️ 이미지 저장</button>
+                    <button type="button" class="btn btn-sm" data-copy-match="${escapeHtml(match.id)}">📋 텍스트 복사</button>
+                    <button type="button" class="btn btn-sm" data-edit-match="${escapeHtml(match.id)}">✏️ ${isFixed ? "결과 입력 / 수정" : "편성/결과 수정"}</button>
+                    <button type="button" class="btn btn-danger btn-sm" data-delete-match="${escapeHtml(match.id)}">삭제</button>
+                  </div>`
+                : ""
+            }
           </div>
-          <div class="history-teams">${teamsHtml}</div>
-          <div style="margin-top: 10px; font-size: 0.82rem; color: var(--text-secondary); display: flex; flex-direction: column; gap: 4px;">
-            <div>⚽ <strong>득점자:</strong> ${isFixed ? "경기 진행 후 결과를 입력해 주세요." : goalSummary}</div>
-            ${!isFixed ? `<div>🎯 <strong>도움:</strong> ${assistSummary}</div>` : ""}
+          <div class="history-details" style="display: ${isExpanded ? "block" : "none"};" onclick="event.stopPropagation();">
+            <div class="history-teams">${teamsHtml}</div>
+            <div style="margin-top: 10px; font-size: 0.82rem; color: var(--text-secondary); display: flex; flex-direction: column; gap: 4px;">
+              <div>⚽ <strong>득점자:</strong> ${isFixed ? "경기 진행 후 결과를 입력해 주세요." : goalSummary}</div>
+              ${!isFixed ? `<div>🎯 <strong>도움:</strong> ${assistSummary}</div>` : ""}
+            </div>
           </div>
         </div>`;
       })
@@ -1324,12 +1340,8 @@
 
     el.statsHighlights.innerHTML = `
       <div class="stat-kpi">
-        <div class="stat-kpi-label">완료된 풋살 경기</div>
+        <div class="stat-kpi-label">경기 기록</div>
         <div class="stat-kpi-val">${completedCount}회</div>
-      </div>
-      <div class="stat-kpi">
-        <div class="stat-kpi-label">등록 정회원</div>
-        <div class="stat-kpi-val">${persisted.members.length}명</div>
       </div>
       <div class="stat-kpi">
         <div class="stat-kpi-label" style="margin-bottom: 6px;">👑 득점왕 TOP 3 (총 ${totalGoals}골)</div>
@@ -1853,14 +1865,48 @@
         return;
       }
       const delBtn = e.target.closest("[data-delete-match]");
-      if (!delBtn) return;
-      const matchId = delBtn.dataset.deleteMatch;
-      if (!confirm("이 경기 기록을 삭제하시겠습니까?")) return;
-      persisted.matches = persisted.matches.filter(m => m.id !== matchId);
-      saveState();
-      renderHistory();
-      showToast("경기 기록이 삭제되었습니다.");
+      if (delBtn) {
+        const matchId = delBtn.dataset.deleteMatch;
+        if (!confirm("이 경기 기록을 삭제하시겠습니까?")) return;
+        persisted.matches = persisted.matches.filter(m => m.id !== matchId);
+        ui.expandedMatchIds.delete(matchId);
+        saveState();
+        renderHistory();
+        showToast("경기 기록이 삭제되었습니다.");
+        return;
+      }
+
+      const card = e.target.closest("[data-toggle-history]");
+      if (card) {
+        const mid = card.dataset.toggleHistory;
+        if (ui.expandedMatchIds.has(mid)) ui.expandedMatchIds.delete(mid);
+        else ui.expandedMatchIds.add(mid);
+        renderHistory();
+      }
     });
+
+    // Collapsible Roster & Dues sections
+    const statsHeader = document.getElementById("statsRosterToggleHeader");
+    const statsWrap = document.getElementById("statsRosterBodyWrap");
+    const statsIcon = document.getElementById("statsRosterToggleIcon");
+    if (statsHeader && statsWrap) {
+      statsHeader.addEventListener("click", () => {
+        const open = statsWrap.style.display === "none";
+        statsWrap.style.display = open ? "block" : "none";
+        if (statsIcon) statsIcon.textContent = open ? "접기 ▲" : "펼치기 ▼";
+      });
+    }
+
+    const duesHeader = document.getElementById("duesRosterToggleHeader");
+    const duesWrap = document.getElementById("duesRosterBodyWrap");
+    const duesIcon = document.getElementById("duesRosterToggleIcon");
+    if (duesHeader && duesWrap) {
+      duesHeader.addEventListener("click", () => {
+        const open = duesWrap.style.display === "none";
+        duesWrap.style.display = open ? "block" : "none";
+        if (duesIcon) duesIcon.textContent = open ? "접기 ▲" : "펼치기 ▼";
+      });
+    }
 
     // Stats Tab
     el.statsHighlights.addEventListener("click", e => {
