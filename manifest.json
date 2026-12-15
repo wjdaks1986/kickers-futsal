@@ -1,0 +1,18 @@
+{
+  "name": "kickers 풋살 매니저",
+  "short_name": "kickers",
+  "description": "모란구장 kickers 풋살팀 팀 편성, 경기 기록, 개인 스탯 및 회비 관리 앱",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#0b1118",
+  "theme_color": "#0b1118",
+  "orientation": "portrait-primary",
+  "icons": [
+    {
+      "src": "logo.jpg",
+      "sizes": "1024x1024",
+      "type": "image/jpeg",
+      "purpose": "any maskable"
+    }
+  ]
+}
