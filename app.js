@@ -591,14 +591,25 @@
     });
 
     const spreadInfo = window.TeamBalancer.calcSpread(ui.currentTeams);
-    const qualityLabel =
-      spreadInfo.spread === 0
+    const qualityLabel = spreadInfo.isEqualSize
+      ? spreadInfo.spread === 0
         ? "🔥 완벽 밸런스 (편차 0점)"
         : spreadInfo.spread <= 2
         ? `✅ 최상 밸런스 (편차 ${spreadInfo.spread}점)`
         : spreadInfo.spread <= 4
         ? `👍 양호 밸런스 (편차 ${spreadInfo.spread}점)`
-        : `⚠️ 점수 편차 ${spreadInfo.spread}점`;
+        : `⚠️ 점수 편차 ${spreadInfo.spread}점`
+      : spreadInfo.avgSpread <= 0.3
+      ? `🔥 완벽 밸런스 (평균 편차 ${spreadInfo.avgSpread.toFixed(1)}점)`
+      : spreadInfo.avgSpread <= 1.0
+      ? `✅ 최상 밸런스 (평균 편차 ${spreadInfo.avgSpread.toFixed(1)}점)`
+      : spreadInfo.avgSpread <= 2.0
+      ? `👍 양호 밸런스 (평균 편차 ${spreadInfo.avgSpread.toFixed(1)}점)`
+      : `⚠️ 평균 점수 편차 ${spreadInfo.avgSpread.toFixed(1)}점`;
+
+    const scoreSummaryText = spreadInfo.isEqualSize
+      ? `팀별 총점: ${spreadInfo.totals.join(" / ")}점`
+      : `팀별 평균: ${spreadInfo.averages.map(a => a.toFixed(1)).join(" / ")}점 (총점: ${spreadInfo.totals.join(" / ")}점)`;
 
     const summaryHtml = ui.isAdmin
       ? `
@@ -606,7 +617,7 @@
         <strong>${qualityLabel}</strong>
         <span style="color: var(--text-secondary);">
           총 참여 ${ui.currentTeams.reduce((s, t) => s + t.players.length, 0)}명 ·
-          팀별 총점: ${spreadInfo.totals.join(" / ")}점
+          ${scoreSummaryText}
         </span>
       </div>`
       : "";
