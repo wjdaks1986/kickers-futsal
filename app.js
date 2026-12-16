@@ -2247,6 +2247,15 @@
     el.btnCloseAdminModal.addEventListener("click", closeAdminModal);
     el.btnCancelAdminModal.addEventListener("click", closeAdminModal);
 
+    const btnRefreshApp = document.getElementById("btnRefreshApp");
+    if (btnRefreshApp) {
+      btnRefreshApp.addEventListener("click", () => {
+        const url = new URL(window.location.href);
+        url.searchParams.set("_t", String(Date.now()));
+        window.location.replace(url.toString());
+      });
+    }
+
     el.adminLoginForm.addEventListener("submit", e => {
       e.preventDefault();
       if (el.adminCodeInput.value.trim() === ADMIN_CODE) {

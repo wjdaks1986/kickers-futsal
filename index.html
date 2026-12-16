@@ -11,7 +11,7 @@
   <meta name="apple-mobile-web-app-title" content="kickers" />
   <link rel="icon" type="image/jpeg" href="logo.jpg" />
   <link rel="apple-touch-icon" href="logo.jpg" />
-  <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="styles.css?v=20261216" />
 </head>
 <body>
   <header class="app-header">
@@ -31,6 +31,7 @@
         <div class="officer-pill">👑 회장 <strong>한진호</strong></div>
         <div class="officer-pill">💼 총무 <strong>유효선</strong></div>
         <span class="officer-pill" id="syncStatusBadge" title="데이터 동기화 상태">💾 로컬 모드</span>
+        <button type="button" class="btn btn-sm" id="btnRefreshApp" title="최신 버전으로 새로고침">🔄 새로고침</button>
         <button type="button" class="btn btn-sm" id="btnAdminAuth">🔒 관리자 로그인</button>
       </div>
     </div>
@@ -433,8 +434,8 @@
 
   <div class="toast" id="toast"></div>
 
-  <script src="data.js"></script>
-  <script src="balancer.js"></script>
-  <script src="app.js"></script>
+  <script src="data.js?v=20261216"></script>
+  <script src="balancer.js?v=20261216"></script>
+  <script src="app.js?v=20261216"></script>
 </body>
 </html>
