@@ -843,6 +843,66 @@
     ctx.closePath();
   }
 
+  function drawCanvasPentagon(ctx, cx, cy, radius, values, strokeColor, fillColor) {
+    const n = STAT_AXES.length;
+    const angleFor = i => -Math.PI / 2 + (i * 2 * Math.PI) / n;
+
+    // Grid rings
+    ctx.strokeStyle = "rgba(148, 163, 184, 0.22)";
+    ctx.lineWidth = 1;
+    [0.25, 0.5, 0.75, 1].forEach(level => {
+      ctx.beginPath();
+      for (let i = 0; i < n; i++) {
+        const a = angleFor(i);
+        const px = cx + radius * level * Math.cos(a);
+        const py = cy + radius * level * Math.sin(a);
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      ctx.stroke();
+    });
+
+    // Axis spokes & labels
+    ctx.fillStyle = "#94a3b8";
+    ctx.font = "600 9px Pretendard, 'Noto Sans KR', sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    for (let i = 0; i < n; i++) {
+      const a = angleFor(i);
+      ctx.beginPath();
+      ctx.moveTo(cx, cy);
+      ctx.lineTo(cx + radius * Math.cos(a), cy + radius * Math.sin(a));
+      ctx.strokeStyle = "rgba(148, 163, 184, 0.22)";
+      ctx.stroke();
+
+      const lx = cx + (radius + 11) * Math.cos(a);
+      const ly = cy + (radius + 11) * Math.sin(a);
+      ctx.fillText(STAT_AXES[i].label, lx, ly);
+    }
+
+    // Data polygon
+    ctx.beginPath();
+    for (let i = 0; i < n; i++) {
+      const a = angleFor(i);
+      const ratio = Math.max(0, Math.min(10, Number(values[i]) || 0)) / 10;
+      const px = cx + radius * ratio * Math.cos(a);
+      const py = cy + radius * ratio * Math.sin(a);
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+    ctx.fillStyle = fillColor;
+    ctx.fill();
+    ctx.strokeStyle = strokeColor;
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    // Reset text align
+    ctx.textAlign = "left";
+    ctx.textBaseline = "alphabetic";
+  }
+
   function exportMatchImage(matchObj) {
     if (!matchObj || !matchObj.teams || matchObj.teams.length === 0) return;
 
@@ -861,7 +921,8 @@
     const width = pad * 2 + colW * teamCount + colGap * (teamCount - 1);
     const rowH = 38;
     const cardHeadH = 54;
-    const cardH = cardHeadH + maxPlayers * rowH + 20;
+    const radarBlockH = 124;
+    const cardH = cardHeadH + radarBlockH + maxPlayers * rowH + 20;
     const footerH = 36;
     const height = pad + headerH + cardH + footerH + 16;
 
@@ -893,11 +954,17 @@
     ctx.fillText(`📍 ${stadium}  ·  총 ${totalPlayers}명 (${teamCount}팀)`, pad, pad + 84);
 
     const teamColors = ["#10b981", "#3b82f6", "#f59e0b"];
+    const teamFills = [
+      "rgba(16, 185, 129, 0.26)",
+      "rgba(59, 130, 246, 0.26)",
+      "rgba(245, 158, 11, 0.26)"
+    ];
     const startY = pad + headerH;
 
     teams.forEach((team, idx) => {
       const x = pad + idx * (colW + colGap);
       const accent = teamColors[idx] || "#10b981";
+      const fill = teamFills[idx] || teamFills[0];
 
       // Card container
       drawRoundedRect(ctx, x, startY, colW, cardH, 14);
@@ -934,10 +1001,58 @@
       ctx.lineTo(x + colW - 14, startY + cardHeadH - 6);
       ctx.stroke();
 
+      // Team Pentagon Power & Total/Average Score Block
+      const boxX = x + 12;
+      const boxY = startY + cardHeadH;
+      const boxW = colW - 24;
+      const boxH = radarBlockH - 10;
+      drawRoundedRect(ctx, boxX, boxY, boxW, boxH, 10);
+      ctx.fillStyle = "#111924";
+      ctx.fill();
+      ctx.lineWidth = 1;
+      ctx.strokeStyle = "#223042";
+      ctx.stroke();
+
+      const tAvg = calcTeamAvgStats(team.players);
+      const totalScore = team.players.reduce((s, p) => s + (Number(p.score) || 0), 0);
+      const avgScore = team.players.length ? (totalScore / team.players.length).toFixed(1) : "0.0";
+
+      const pentagonCx = boxX + (teamCount === 2 ? 56 : 50);
+      const pentagonCy = boxY + boxH / 2 + 2;
+      const pentagonR = teamCount === 2 ? 32 : 29;
+      drawCanvasPentagon(
+        ctx,
+        pentagonCx,
+        pentagonCy,
+        pentagonR,
+        STAT_AXES.map(ax => tAvg[ax.key]),
+        accent,
+        fill
+      );
+
+      const infoX = boxX + (teamCount === 2 ? 116 : 104);
+      ctx.fillStyle = "#94a3b8";
+      ctx.font = "600 11px Pretendard, 'Noto Sans KR', sans-serif";
+      ctx.fillText("팀 점수 (합계 / 평균)", infoX, boxY + 21);
+
+      ctx.fillStyle = accent;
+      ctx.font = "800 13px Pretendard, 'Noto Sans KR', sans-serif";
+      ctx.fillText(`${totalScore}점 (평균 ${avgScore}점)`, infoX, boxY + 39);
+
+      ctx.fillStyle = "#cbd5e1";
+      ctx.font = "700 11px Pretendard, 'Noto Sans KR', sans-serif";
+      ctx.fillText(`역량 평균 ${tAvg.totalAvg.toFixed(1)} / 50`, infoX, boxY + 59);
+
+      ctx.fillStyle = "#94a3b8";
+      ctx.font = "500 10.5px Pretendard, 'Noto Sans KR', sans-serif";
+      ctx.fillText(`활동 ${tAvg.stamina.toFixed(1)} · 순발 ${tAvg.speed.toFixed(1)}`, infoX, boxY + 75);
+      ctx.fillText(`공격 ${tAvg.attack.toFixed(1)} · 수비 ${tAvg.defense.toFixed(1)}`, infoX, boxY + 91);
+      ctx.fillText(`팀웍 ${tAvg.teamwork.toFixed(1)}`, infoX, boxY + 107);
+
       // Players (가나다순)
       const sortedPlayers = [...team.players].sort((a, b) => a.name.localeCompare(b.name, "ko"));
       sortedPlayers.forEach((p, pIdx) => {
-        const py = startY + cardHeadH + pIdx * rowH;
+        const py = startY + cardHeadH + radarBlockH + pIdx * rowH;
 
         drawRoundedRect(ctx, x + 12, py + 4, colW - 24, rowH - 8, 8);
         ctx.fillStyle = "#111924";
