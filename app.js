@@ -302,7 +302,7 @@
         defense: Number(member.stats.defense) || 6
       };
     }
-    const base = Math.max(1, Math.min(10, Math.round((Number(player.score) || 12) / 2)));
+    const base = Math.max(1, Math.min(10, (Number(player.score) || 30) / 5));
     return { stamina: base, speed: base, teamwork: base, attack: base, defense: base };
   }
 
