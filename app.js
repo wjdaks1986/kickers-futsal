@@ -969,8 +969,10 @@
       const a = document.createElement("a");
       a.href = url;
       a.download = `kickers-팀편성-${date}.png`;
+      document.body.appendChild(a);
       a.click();
-      URL.revokeObjectURL(url);
+      document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
       showToast("팀 편성 이미지를 저장했습니다! 카톡방에 올려보세요.");
     }, "image/png");
   }
@@ -1207,16 +1209,16 @@
               </div>
               ${match.memo ? `<div style="font-size: 0.78rem; color: var(--text-secondary); margin-top: 4px;">📝 ${escapeHtml(match.memo)}</div>` : ""}
             </div>
-            ${
-              ui.isAdmin
-                ? `<div style="display: flex; gap: 6px; flex-wrap: wrap;" onclick="event.stopPropagation();">
-                    <button type="button" class="btn btn-gold btn-sm" data-export-match="${escapeHtml(match.id)}">🖼️ 이미지 저장</button>
-                    <button type="button" class="btn btn-sm" data-copy-match="${escapeHtml(match.id)}">📋 텍스트 복사</button>
-                    <button type="button" class="btn btn-sm" data-edit-match="${escapeHtml(match.id)}">✏️ ${isFixed ? "결과 입력 / 수정" : "편성/결과 수정"}</button>
-                    <button type="button" class="btn btn-danger btn-sm" data-delete-match="${escapeHtml(match.id)}">삭제</button>
-                  </div>`
-                : ""
-            }
+            <div style="display: flex; gap: 6px; flex-wrap: wrap;">
+              <button type="button" class="btn btn-gold btn-sm" data-export-match="${escapeHtml(match.id)}">🖼️ 이미지 저장</button>
+              ${
+                ui.isAdmin
+                  ? `<button type="button" class="btn btn-sm" data-copy-match="${escapeHtml(match.id)}">📋 텍스트 복사</button>
+                     <button type="button" class="btn btn-sm" data-edit-match="${escapeHtml(match.id)}">✏️ ${isFixed ? "결과 입력 / 수정" : "편성/결과 수정"}</button>
+                     <button type="button" class="btn btn-danger btn-sm" data-delete-match="${escapeHtml(match.id)}">삭제</button>`
+                  : ""
+              }
+            </div>
           </div>
           <div class="history-details" style="display: ${isExpanded ? "block" : "none"};" onclick="event.stopPropagation();">
             <div class="history-teams">${teamsHtml}</div>
