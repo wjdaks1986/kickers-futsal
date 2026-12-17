@@ -566,6 +566,41 @@
     renderTeams();
   }
 
+  const TEAM_PALETTE = [
+    { color: "#10b981", fill: "rgba(16, 185, 129, 0.2)" },
+    { color: "#3b82f6", fill: "rgba(59, 130, 246, 0.2)" },
+    { color: "#f59e0b", fill: "rgba(245, 158, 11, 0.2)" }
+  ];
+
+  function buildComparisonRadarHtml(teams, marginBottom = 14) {
+    if (!teams || teams.length === 0) return "";
+    const teamStatAverages = teams.map(t => calcTeamAvgStats(t.players));
+    const datasets = teams.map((t, idx) => ({
+      label: t.name,
+      color: TEAM_PALETTE[idx]?.color || "#10b981",
+      fill: TEAM_PALETTE[idx]?.fill || "rgba(16, 185, 129, 0.2)",
+      values: STAT_AXES.map(ax => teamStatAverages[idx][ax.key])
+    }));
+    const legendHtml = teams
+      .map((t, idx) => {
+        const col = TEAM_PALETTE[idx]?.color || "#10b981";
+        return `<span style="display:inline-flex; align-items:center; gap:5px; font-size:0.78rem; font-weight:700;">
+          <span style="width:10px; height:10px; border-radius:50%; background:${col}; display:inline-block;"></span>
+          ${escapeHtml(t.name)} (평균 ${teamStatAverages[idx].totalAvg.toFixed(1)}/50)
+        </span>`;
+      })
+      .join("");
+    return `
+    <div style="background: var(--bg-card); border: 1px solid var(--border-color); border-radius: 12px; padding: 12px; margin-bottom: ${marginBottom}px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-around; gap: 12px;">
+      <div style="display: flex; flex-direction: column; gap: 6px;">
+        <strong style="font-size: 0.9rem;">📊 팀별 5대 역량 밸런스 비교</strong>
+        <span style="font-size: 0.76rem; color: var(--text-secondary);">팀원 평균(10점 만점) 기준 오각형 비교</span>
+        <div style="display: flex; flex-direction: column; gap: 4px; margin-top: 4px;">${legendHtml}</div>
+      </div>
+      ${buildPentagonSvg(datasets, 200, false)}
+    </div>`;
+  }
+
   function renderTeams() {
     if (!ui.currentTeams) {
       el.teamsOutputArea.innerHTML = `
@@ -622,42 +657,10 @@
       </div>`
       : "";
 
-    const teamPalette = [
-      { color: "#10b981", fill: "rgba(16, 185, 129, 0.2)" },
-      { color: "#3b82f6", fill: "rgba(59, 130, 246, 0.2)" },
-      { color: "#f59e0b", fill: "rgba(245, 158, 11, 0.2)" }
-    ];
-
+    const teamPalette = TEAM_PALETTE;
     const teamStatAverages = ui.currentTeams.map(t => calcTeamAvgStats(t.players));
 
-    const comparisonRadarHtml = ui.isAdmin
-      ? (() => {
-          const datasets = ui.currentTeams.map((t, idx) => ({
-            label: t.name,
-            color: teamPalette[idx]?.color || "#10b981",
-            fill: teamPalette[idx]?.fill || "rgba(16, 185, 129, 0.2)",
-            values: STAT_AXES.map(ax => teamStatAverages[idx][ax.key])
-          }));
-          const legendHtml = ui.currentTeams
-            .map((t, idx) => {
-              const col = teamPalette[idx]?.color || "#10b981";
-              return `<span style="display:inline-flex; align-items:center; gap:5px; font-size:0.78rem; font-weight:700;">
-                <span style="width:10px; height:10px; border-radius:50%; background:${col}; display:inline-block;"></span>
-                ${escapeHtml(t.name)} (평균 ${teamStatAverages[idx].totalAvg.toFixed(1)}/50)
-              </span>`;
-            })
-            .join("");
-          return `
-          <div style="background: var(--bg-card); border: 1px solid var(--border-color); border-radius: 12px; padding: 12px; margin-bottom: 14px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-around; gap: 12px;">
-            <div style="display: flex; flex-direction: column; gap: 6px;">
-              <strong style="font-size: 0.9rem;">📊 팀별 5대 역량 밸런스 비교</strong>
-              <span style="font-size: 0.76rem; color: var(--text-secondary);">팀원 평균(10점 만점) 기준 오각형 비교</span>
-              <div style="display: flex; flex-direction: column; gap: 4px; margin-top: 4px;">${legendHtml}</div>
-            </div>
-            ${buildPentagonSvg(datasets, 200, false)}
-          </div>`;
-        })()
-      : "";
+    const comparisonRadarHtml = ui.isAdmin ? buildComparisonRadarHtml(ui.currentTeams, 14) : "";
 
     const teamCardsHtml = ui.currentTeams
       .map((team, tIdx) => {
@@ -987,7 +990,7 @@
     });
   }
 
-  function saveCurrentMatch(status = "completed") {
+  async function saveCurrentMatch(status = "completed") {
     if (!ui.currentTeams) return;
     const date = el.matchDate.value || getNextSaturday();
     const stadium = el.matchStadium.value.trim() || clubInfo.stadium;
@@ -1003,8 +1006,42 @@
       if (count > 0) assists[pid] = count;
     });
 
+    // 저장 직전 클라우드 최신 경기 목록 확인 (다른 사람이 먼저 저장했는지 체크)
+    let latestMatches = [...persisted.matches];
+    if (CLOUD_URL) {
+      try {
+        const res = await fetch(`${CLOUD_URL}/kickers.json?t=${Date.now()}`);
+        if (res.ok) {
+          const data = await res.json();
+          if (data && Array.isArray(data.matches)) {
+            latestMatches = data.matches;
+          }
+        }
+      } catch (err) {
+        console.warn("Pre-save cloud check failed, using local matches:", err);
+      }
+    }
+
+    const duplicateIdx = latestMatches.findIndex(
+      m => m.date === date && m.id !== ui.editingMatchId
+    );
+
+    let replaceTargetId = ui.editingMatchId;
+    if (duplicateIdx !== -1) {
+      const ok = confirm("이미 다른사람이 저장했습니다. 해당 편성으로 변경할까요?");
+      if (!ok) {
+        persisted.matches = latestMatches;
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(persisted));
+        updateBadges();
+        renderHistory();
+        showToast("기존 저장된 편성을 유지했습니다.");
+        return;
+      }
+      replaceTargetId = latestMatches[duplicateIdx].id;
+    }
+
     const matchRecord = {
-      id: ui.editingMatchId || `match-${Date.now()}`,
+      id: replaceTargetId || `match-${Date.now()}`,
       status,
       date,
       time: "06:00 - 08:00",
@@ -1026,16 +1063,17 @@
       assists: status === "fixed" ? {} : assists
     };
 
-    if (ui.editingMatchId) {
-      const idx = persisted.matches.findIndex(m => m.id === ui.editingMatchId);
+    if (replaceTargetId) {
+      const idx = latestMatches.findIndex(m => m.id === replaceTargetId);
       if (idx !== -1) {
-        persisted.matches[idx] = matchRecord;
+        latestMatches[idx] = matchRecord;
       } else {
-        persisted.matches.unshift(matchRecord);
+        latestMatches.unshift(matchRecord);
       }
     } else {
-      persisted.matches.unshift(matchRecord);
+      latestMatches.unshift(matchRecord);
     }
+    persisted.matches = latestMatches;
     saveState();
 
     // Reset current builder draft
@@ -1047,7 +1085,9 @@
     el.editingMatchBanner.style.display = "none";
     renderTeams();
     showToast(
-      status === "fixed"
+      duplicateIdx !== -1
+        ? "기존 편성을 새로 편성한 내용으로 변경했습니다."
+        : status === "fixed"
         ? "팀 편성이 저장되었습니다! 경기 후 결과를 입력해 주세요."
         : "경기 결과가 저장되었습니다!"
     );
@@ -1155,6 +1195,7 @@
         const teamsHtml = match.teams
           .map((t, idx) => {
             const totalScore = t.players.reduce((s, p) => s + p.score, 0);
+            const avgScore = t.players.length ? (totalScore / t.players.length).toFixed(1) : "0.0";
             const namesHtml = t.players
               .map(p => {
                 const g = getGrade(p.gradeId);
@@ -1172,12 +1213,14 @@
                 <span style="font-weight: 800; font-size: 0.95rem; color: var(--accent-emerald);">${t.score}골</span>
               </div>
               <div style="font-size: 0.74rem; color: var(--text-secondary); margin-bottom: 6px;">
-                ${t.players.length}명${ui.isAdmin ? ` · 밸런스 ${totalScore}점` : ""}
+                ${t.players.length}명${ui.isAdmin ? ` · 합계 ${totalScore}점 (평균 ${avgScore}점)` : ""}
               </div>
               <div>${namesHtml}</div>
             </div>`;
           })
           .join("");
+
+        const historyRadarHtml = ui.isAdmin ? buildComparisonRadarHtml(match.teams, 12) : "";
 
         const isFixed = match.status === "fixed";
         const isExpanded = ui.expandedMatchIds.has(match.id);
@@ -1221,6 +1264,7 @@
             </div>
           </div>
           <div class="history-details" style="display: ${isExpanded ? "block" : "none"};" onclick="event.stopPropagation();">
+            ${historyRadarHtml}
             <div class="history-teams">${teamsHtml}</div>
             <div style="margin-top: 10px; font-size: 0.82rem; color: var(--text-secondary); display: flex; flex-direction: column; gap: 4px;">
               <div>⚽ <strong>득점자:</strong> ${isFixed ? "경기 진행 후 결과를 입력해 주세요." : goalSummary}</div>
