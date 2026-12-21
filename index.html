@@ -50,6 +50,9 @@
     <button class="nav-tab" data-tab="dues">
       💰 회비 현황
     </button>
+    <button class="nav-tab" data-tab="requests">
+      💬 배정 의견 신청 <span class="tab-count admin-only" id="requestsCountBadge">0</span>
+    </button>
   </nav>
 
   <main class="main-container">
@@ -325,6 +328,44 @@
             </table>
           </div>
         </div>
+      </div>
+    </section>
+
+    <!-- TAB 5: 배정 의견 신청 -->
+    <section id="tab-requests" class="tab-panel">
+      <div class="card" style="margin-bottom: 16px;">
+        <div class="card-header">
+          <div class="card-title">💬 팀 배정 의견 신청</div>
+          <span style="font-size: 0.78rem; color: var(--text-secondary);">🔒 신청 내용은 관리자만 확인 가능하며 팀 편성 시 자동 반영됩니다</span>
+        </div>
+        <form id="teamRequestForm" style="display: flex; flex-direction: column; gap: 12px;">
+          <div class="form-row" style="gap: 10px;">
+            <div style="display: flex; flex-direction: column; gap: 4px;">
+              <label for="reqMatchDate" style="font-size: 0.78rem; color: var(--text-secondary); font-weight: 600;">희망 경기 일자</label>
+              <input type="date" id="reqMatchDate" class="input" required />
+            </div>
+            <div style="display: flex; flex-direction: column; gap: 4px; min-width: 140px; flex: 1;">
+              <label for="reqPlayerId" style="font-size: 0.78rem; color: var(--text-secondary); font-weight: 600;">신청자 (본인)</label>
+              <select id="reqPlayerId" class="select" required></select>
+            </div>
+            <div style="display: flex; flex-direction: column; gap: 4px; min-width: 140px; flex: 1;">
+              <label for="reqPartnerId" style="font-size: 0.78rem; color: var(--text-secondary); font-weight: 600;">함께 뛰고 싶은 팀원</label>
+              <select id="reqPartnerId" class="select" required></select>
+            </div>
+          </div>
+          <div class="form-row" style="gap: 8px;">
+            <input type="text" id="reqNote" class="input" placeholder="추가 메모 / 사유 (선택)" style="flex: 1; min-width: 200px;" />
+            <button type="submit" class="btn btn-primary">💬 배정 의견 신청</button>
+          </div>
+        </form>
+      </div>
+
+      <div class="card admin-only" id="adminTeamRequestsCard">
+        <div class="card-header">
+          <div class="card-title">📋 접수된 배정 의견 (관리자 전용)</div>
+          <span style="font-size: 0.78rem; color: var(--text-secondary);">팀 편성 시 선택한 경기 날짜와 일치하는 의견이 자동 반영됩니다</span>
+        </div>
+        <div id="teamRequestsList" class="history-list"></div>
       </div>
     </section>
   </main>

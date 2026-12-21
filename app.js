@@ -84,7 +84,8 @@
           return {
             members: mergeMemberStats(parsed.members),
             matches: parsed.matches,
-            dues: normalizeDues(parsed.dues)
+            dues: normalizeDues(parsed.dues),
+            teamRequests: Array.isArray(parsed.teamRequests) ? parsed.teamRequests : []
           };
         }
       }
@@ -94,7 +95,8 @@
     return {
       members: JSON.parse(JSON.stringify(defaultMembers)),
       matches: JSON.parse(JSON.stringify(defaultMatches)),
-      dues: normalizeDues(null)
+      dues: normalizeDues(null),
+      teamRequests: []
     };
   }
 
@@ -138,7 +140,8 @@
         persisted = {
           members: mergeMemberStats(data.members),
           matches: Array.isArray(data.matches) ? data.matches : [],
-          dues: normalizeDues(data.dues)
+          dues: normalizeDues(data.dues),
+          teamRequests: Array.isArray(data.teamRequests) ? data.teamRequests : []
         };
         localStorage.setItem(STORAGE_KEY, JSON.stringify(persisted));
         updateBadges();
@@ -146,6 +149,8 @@
         renderHistory();
         renderStats();
         renderDues();
+        renderTeamRequestSelectors();
+        renderTeamRequests();
         setSyncBadge("☁️ 실시간 연동됨", true);
       } else {
         // DB가 비어 있으면 초기 32명 명단 업로드
@@ -281,6 +286,10 @@
     el.historyCountBadge.textContent = persisted.matches.length;
     el.memberCountBadge.textContent = persisted.members.length;
     el.headerMemberCount.textContent = persisted.members.length;
+    const reqBadge = document.getElementById("requestsCountBadge");
+    if (reqBadge) {
+      reqBadge.textContent = (persisted.teamRequests || []).length;
+    }
   }
 
   const STAT_AXES = [
@@ -559,7 +568,13 @@
       showToast(`최소 ${ui.teamCount}명 이상 선택해야 합니다.`);
       return;
     }
-    const balanced = window.TeamBalancer.balance(participants, ui.teamCount, randomizeTies);
+    const matchDate = el.matchDate.value || getNextSaturday();
+    const pairRequests = (persisted.teamRequests || [])
+      .filter(r => r.date === matchDate)
+      .map(r => ({ a: r.playerId, b: r.partnerId }));
+    const balanced = window.TeamBalancer.balance(participants, ui.teamCount, randomizeTies, {
+      pairRequests
+    });
     ui.currentTeams = balanced;
     ui.currentGoals = {};
     ui.currentAssists = {};
@@ -642,6 +657,12 @@
       ? `👍 양호 밸런스 (평균 편차 ${spreadInfo.avgSpread.toFixed(1)}점)`
       : `⚠️ 평균 점수 편차 ${spreadInfo.avgSpread.toFixed(1)}점`;
 
+    const matchDate = el.matchDate.value || getNextSaturday();
+    const participantIds = new Set(ui.currentTeams.flatMap(t => t.players.map(p => p.id)));
+    const activeReqCount = (persisted.teamRequests || []).filter(
+      r => r.date === matchDate && participantIds.has(r.playerId) && participantIds.has(r.partnerId)
+    ).length;
+
     const scoreSummaryText = spreadInfo.isEqualSize
       ? `팀별 총점: ${spreadInfo.totals.join(" / ")}점`
       : `팀별 평균: ${spreadInfo.averages.map(a => a.toFixed(1)).join(" / ")}점 (총점: ${spreadInfo.totals.join(" / ")}점)`;
@@ -652,7 +673,7 @@
         <strong>${qualityLabel}</strong>
         <span style="color: var(--text-secondary);">
           총 참여 ${ui.currentTeams.reduce((s, t) => s + t.players.length, 0)}명 ·
-          ${scoreSummaryText}
+          ${scoreSummaryText}${activeReqCount > 0 ? ` · 💬 배정의견 ${activeReqCount}건 반영` : ""}
         </span>
       </div>`
       : "";
@@ -2487,8 +2508,146 @@
       renderTeams();
       renderStats();
       renderHistory();
+      renderTeamRequestSelectors();
+      renderTeamRequests();
       showToast("초기 데이터로 복원되었습니다.");
     });
+
+    // Team Assignment Request Form (배정 의견 신청)
+    const teamRequestForm = document.getElementById("teamRequestForm");
+    if (teamRequestForm) {
+      teamRequestForm.addEventListener("submit", async e => {
+        e.preventDefault();
+        const dateEl = document.getElementById("reqMatchDate");
+        const playerEl = document.getElementById("reqPlayerId");
+        const partnerEl = document.getElementById("reqPartnerId");
+        const noteEl = document.getElementById("reqNote");
+
+        const date = dateEl?.value || getNextSaturday();
+        const playerId = playerEl?.value;
+        const partnerId = partnerEl?.value;
+        const note = (noteEl?.value || "").trim();
+
+        if (!playerId || !partnerId) {
+          showToast("신청자와 희망 팀원을 모두 선택해 주세요.");
+          return;
+        }
+        if (playerId === partnerId) {
+          showToast("본인과 다른 팀원을 선택해 주세요.");
+          return;
+        }
+
+        const playerObj = persisted.members.find(m => m.id === playerId);
+        const partnerObj = persisted.members.find(m => m.id === partnerId);
+        if (!playerObj || !partnerObj) return;
+
+        if (CLOUD_URL) {
+          try {
+            const res = await fetch(`${CLOUD_URL}/kickers.json?t=${Date.now()}`);
+            if (res.ok) {
+              const data = await res.json();
+              if (data && Array.isArray(data.teamRequests)) {
+                persisted.teamRequests = data.teamRequests;
+              }
+            }
+          } catch (err) {
+            console.warn("Pre-submit request sync failed:", err);
+          }
+        }
+
+        if (!Array.isArray(persisted.teamRequests)) persisted.teamRequests = [];
+        persisted.teamRequests.unshift({
+          id: `treq-${Date.now()}`,
+          date,
+          playerId: playerObj.id,
+          playerName: playerObj.name,
+          partnerId: partnerObj.id,
+          partnerName: partnerObj.name,
+          note,
+          createdAt: new Date().toISOString()
+        });
+
+        saveState();
+        if (noteEl) noteEl.value = "";
+        renderTeamRequests();
+        showToast("팀 배정 의견이 등록되었습니다! (관리자만 확인 가능)");
+      });
+    }
+
+    const teamRequestsList = document.getElementById("teamRequestsList");
+    if (teamRequestsList) {
+      teamRequestsList.addEventListener("click", e => {
+        const delBtn = e.target.closest("[data-del-team-req]");
+        if (!delBtn || !ui.isAdmin) return;
+        const reqId = delBtn.dataset.delTeamReq;
+        persisted.teamRequests = (persisted.teamRequests || []).filter(r => r.id !== reqId);
+        saveState();
+        renderTeamRequests();
+        showToast("배정 의견을 삭제했습니다.");
+      });
+    }
+  }
+
+  function renderTeamRequestSelectors() {
+    const playerEl = document.getElementById("reqPlayerId");
+    const partnerEl = document.getElementById("reqPartnerId");
+    if (!playerEl || !partnerEl) return;
+
+    const sorted = [...persisted.members].sort((a, b) => a.name.localeCompare(b.name, "ko"));
+    const optionsHtml = sorted
+      .map(m => `<option value="${escapeHtml(m.id)}">${escapeHtml(m.name)} (${escapeHtml(m.position)})</option>`)
+      .join("");
+
+    const prevPlayer = playerEl.value;
+    const prevPartner = partnerEl.value;
+    playerEl.innerHTML = `<option value="">-- 신청자 선택 --</option>${optionsHtml}`;
+    partnerEl.innerHTML = `<option value="">-- 희망 팀원 선택 --</option>${optionsHtml}`;
+    if (prevPlayer) playerEl.value = prevPlayer;
+    if (prevPartner) partnerEl.value = prevPartner;
+  }
+
+  function renderTeamRequests() {
+    const listEl = document.getElementById("teamRequestsList");
+    if (!listEl || !ui.isAdmin) return;
+
+    const items = [...(persisted.teamRequests || [])].sort((a, b) => b.date.localeCompare(a.date));
+    if (items.length === 0) {
+      listEl.innerHTML = `<div class="empty-state">아직 접수된 팀 배정 의견이 없습니다.</div>`;
+      return;
+    }
+
+    const activeMatchDate = el.matchDate?.value || getNextSaturday();
+    listEl.innerHTML = items
+      .map(r => {
+        const isCurrentDate = r.date === activeMatchDate;
+        const timeStr = r.createdAt
+          ? new Date(r.createdAt).toLocaleString("ko-KR", {
+              month: "2-digit",
+              day: "2-digit",
+              hour: "2-digit",
+              minute: "2-digit"
+            })
+          : "";
+        return `
+        <div class="history-card" style="padding: 12px 14px; ${isCurrentDate ? "border-color: rgba(200, 16, 46, 0.35);" : ""}">
+          <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;">
+            <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+              <strong style="font-size: 0.9rem;">📅 ${escapeHtml(r.date)}</strong>
+              ${isCurrentDate ? `<span class="brand-badge">현재 편성 날짜</span>` : ""}
+              <span style="font-size: 0.88rem; font-weight: 700; color: var(--lfc-red);">${escapeHtml(r.playerName)}</span>
+              <span style="font-size: 0.82rem; color: var(--text-secondary);">↔</span>
+              <span style="font-size: 0.88rem; font-weight: 700; color: var(--text-primary);">${escapeHtml(r.partnerName)}</span>
+              <span style="font-size: 0.78rem; color: var(--text-secondary);">한팀 희망</span>
+            </div>
+            <div style="display: flex; align-items: center; gap: 8px;">
+              ${timeStr ? `<span style="font-size: 0.72rem; color: var(--text-muted);">${escapeHtml(timeStr)}</span>` : ""}
+              <button type="button" class="btn btn-danger btn-sm" data-del-team-req="${escapeHtml(r.id)}">삭제</button>
+            </div>
+          </div>
+          ${r.note ? `<div style="margin-top: 6px; font-size: 0.8rem; color: var(--text-secondary);">📝 ${escapeHtml(r.note)}</div>` : ""}
+        </div>`;
+      })
+      .join("");
   }
 
   function applyAdminMode() {
@@ -2508,6 +2667,7 @@
     renderHistory();
     renderStats();
     renderDues();
+    renderTeamRequests();
   }
 
   function openAdminModal() {
@@ -2524,10 +2684,13 @@
   // Init
   function init() {
     el.matchDate.value = getNextSaturday();
+    const reqMatchDate = document.getElementById("reqMatchDate");
+    if (reqMatchDate) reqMatchDate.value = getNextSaturday();
     if (el.ledgerDate) el.ledgerDate.value = new Date().toISOString().slice(0, 10);
     initGradeUI();
     updateBadges();
     renderGuests();
+    renderTeamRequestSelectors();
     bindEvents();
     applyAdminMode();
     switchTab(ui.activeTab);

@@ -37,16 +37,41 @@ window.TeamBalancer = (function () {
     };
   }
 
+  function calcPairMisses(teams, activePairs) {
+    if (!activePairs || activePairs.length === 0) return 0;
+    const teamOf = {};
+    teams.forEach((t, idx) => {
+      t.players.forEach(p => {
+        teamOf[p.id] = idx;
+      });
+    });
+    let misses = 0;
+    for (const pair of activePairs) {
+      if (teamOf[pair.a] !== undefined && teamOf[pair.b] !== undefined && teamOf[pair.a] !== teamOf[pair.b]) {
+        misses++;
+      }
+    }
+    return misses;
+  }
+
   /**
    * 2팀 또는 3팀 밸런스 자동 편성
    * @param {Array} participants - [{ id, name, gradeId, score, isGuest, role, position }]
    * @param {number} teamCount - 2 or 3
    * @param {boolean} randomizeTies - true면 동점자 순서를 섞어 새로운 조합 생성
+   * @param {Object} options - { pairRequests: [{ a, b }] }
    */
-  function balance(participants, teamCount = 2, randomizeTies = true) {
+  function balance(participants, teamCount = 2, randomizeTies = true, options = {}) {
     if (!participants || participants.length < teamCount) {
       return null;
     }
+
+    const participantIds = new Set(participants.map(p => p.id));
+    const activePairs = Array.isArray(options?.pairRequests)
+      ? options.pairRequests.filter(
+          pr => pr && pr.a && pr.b && pr.a !== pr.b && participantIds.has(pr.a) && participantIds.has(pr.b)
+        )
+      : [];
 
     const n = participants.length;
     const baseSize = Math.floor(n / teamCount);
@@ -123,7 +148,7 @@ window.TeamBalancer = (function () {
       teams[bestIdx].players.push(player);
     }
 
-    // 2단계: Pairwise Swap 로컬 최적화로 S++ 분산을 유지하면서 팀 간 총점(동일 인원) 또는 평균 점수(인원 불균형) 편차 최소화
+    // 2단계: Pairwise Swap 로컬 최적화로 S++ 분산 & 희망 한팀 요청을 유지하면서 팀 간 점수 편차 최소화
     const getMetric = info =>
       info.isEqualSize
         ? { spread: info.spread, variance: info.variance }
@@ -135,6 +160,7 @@ window.TeamBalancer = (function () {
       improved = false;
       guard++;
       let current = calcSpread(teams);
+      let currentMisses = calcPairMisses(teams, activePairs);
 
       for (let i = 0; i < teamCount; i++) {
         for (let j = i + 1; j < teamCount; j++) {
@@ -142,25 +168,33 @@ window.TeamBalancer = (function () {
             for (let pj = 0; pj < teams[j].players.length; pj++) {
               const pA = teams[i].players[pi];
               const pB = teams[j].players[pj];
-              if (pA.score === pB.score && pA.gradeId === pB.gradeId) continue;
+              if (pA.score === pB.score && pA.gradeId === pB.gradeId && activePairs.length === 0) continue;
 
               // 스왑 시도
               teams[i].players[pi] = pB;
               teams[j].players[pj] = pA;
               const next = calcSpread(teams);
+              const nextMisses = calcPairMisses(teams, activePairs);
 
               const curMetric = getMetric(current);
               const nextMetric = getMetric(next);
 
               const betterSpp = next.sppSpread < current.sppSpread;
               const sameSpp = next.sppSpread === current.sppSpread;
+              const betterPairs = nextMisses < currentMisses;
+              const samePairs = nextMisses === currentMisses;
               const betterScore =
                 nextMetric.spread < curMetric.spread - 1e-9 ||
                 (Math.abs(nextMetric.spread - curMetric.spread) <= 1e-9 &&
                   nextMetric.variance < curMetric.variance - 1e-9);
 
-              if (betterSpp || (sameSpp && betterScore)) {
+              if (
+                betterSpp ||
+                (sameSpp && betterPairs) ||
+                (sameSpp && samePairs && betterScore)
+              ) {
                 current = next;
+                currentMisses = nextMisses;
                 improved = true;
               } else {
                 // 원복
