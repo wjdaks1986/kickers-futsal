@@ -345,13 +345,13 @@
     const rings = [0.2, 0.4, 0.6, 0.8, 1.0]
       .map(ratio => {
         const pts = STAT_AXES.map((_, i) => pt(i, ratio).map(v => v.toFixed(1)).join(",")).join(" ");
-        return `<polygon points="${pts}" fill="none" stroke="#263447" stroke-width="1" />`;
+        return `<polygon points="${pts}" fill="none" stroke="#cbd5e1" stroke-width="1" />`;
       })
       .join("");
 
     const spokes = STAT_AXES.map((_, i) => {
       const [x, y] = pt(i, 1);
-      return `<line x1="${cx}" y1="${cy}" x2="${x.toFixed(1)}" y2="${y.toFixed(1)}" stroke="#263447" stroke-width="1" />`;
+      return `<line x1="${cx}" y1="${cy}" x2="${x.toFixed(1)}" y2="${y.toFixed(1)}" stroke="#cbd5e1" stroke-width="1" />`;
     }).join("");
 
     const labels = STAT_AXES.map((ax, i) => {
@@ -360,7 +360,7 @@
         showAxisNumbers && datasets.length === 1
           ? ` (${Number(datasets[0].values[i]).toFixed(0)})`
           : "";
-      return `<text x="${x.toFixed(1)}" y="${(y + 4).toFixed(1)}" text-anchor="middle" fill="#cbd5e1" font-size="${size < 200 ? 10 : 11.5}" font-weight="700">${ax.label}${valText}</text>`;
+      return `<text x="${x.toFixed(1)}" y="${(y + 4).toFixed(1)}" text-anchor="middle" fill="#334155" font-size="${size < 200 ? 10 : 11.5}" font-weight="700">${ax.label}${valText}</text>`;
     }).join("");
 
     const polys = datasets
@@ -399,7 +399,7 @@
     el.statRadarTitle.innerHTML = `📊 ${escapeHtml(m.name)} <span class="grade-badge ${g.css}" style="margin-left:6px;">${g.id}</span>`;
     const values = STAT_AXES.map(ax => st[ax.key]);
     const svg = buildPentagonSvg(
-      [{ label: m.name, color: "#10b981", fill: "rgba(16, 185, 129, 0.25)", values }],
+      [{ label: m.name, color: "#c8102e", fill: "rgba(200, 16, 46, 0.2)", values }],
       270,
       true
     );
@@ -567,9 +567,9 @@
   }
 
   const TEAM_PALETTE = [
-    { color: "#10b981", fill: "rgba(16, 185, 129, 0.2)" },
-    { color: "#3b82f6", fill: "rgba(59, 130, 246, 0.2)" },
-    { color: "#f59e0b", fill: "rgba(245, 158, 11, 0.2)" }
+    { color: "#059669", fill: "rgba(5, 150, 105, 0.2)" },
+    { color: "#2563eb", fill: "rgba(37, 99, 235, 0.2)" },
+    { color: "#d97706", fill: "rgba(217, 119, 6, 0.2)" }
   ];
 
   function buildComparisonRadarHtml(teams, marginBottom = 14) {
@@ -709,7 +709,7 @@
                 ui.isAdmin
                   ? `<div style="display: flex; align-items: center; gap: 6px;">
                       <span style="font-size: 0.75rem; color: var(--text-muted);">${p.score}</span>
-                      <div class="move-btns">${moveButtons}<button type="button" class="move-btn" style="color: #fda4af; border-color: rgba(244,63,94,0.35);" data-remove-from-team="${tIdx}" data-remove-player="${pIdx}" title="불참 제외">✕</button></div>
+                      <div class="move-btns">${moveButtons}<button type="button" class="move-btn" style="color: #dc2626; border-color: rgba(220,38,38,0.3);" data-remove-from-team="${tIdx}" data-remove-player="${pIdx}" title="불참 제외">✕</button></div>
                     </div>`
                   : ""
               }
@@ -848,7 +848,7 @@
     const angleFor = i => -Math.PI / 2 + (i * 2 * Math.PI) / n;
 
     // Grid rings
-    ctx.strokeStyle = "rgba(148, 163, 184, 0.22)";
+    ctx.strokeStyle = "rgba(100, 116, 139, 0.28)";
     ctx.lineWidth = 1;
     [0.25, 0.5, 0.75, 1].forEach(level => {
       ctx.beginPath();
@@ -864,7 +864,7 @@
     });
 
     // Axis spokes & labels
-    ctx.fillStyle = "#94a3b8";
+    ctx.fillStyle = "#475569";
     ctx.font = "600 9px Pretendard, 'Noto Sans KR', sans-serif";
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
@@ -873,7 +873,7 @@
       ctx.beginPath();
       ctx.moveTo(cx, cy);
       ctx.lineTo(cx + radius * Math.cos(a), cy + radius * Math.sin(a));
-      ctx.strokeStyle = "rgba(148, 163, 184, 0.22)";
+      ctx.strokeStyle = "rgba(100, 116, 139, 0.28)";
       ctx.stroke();
 
       const lx = cx + (radius + 11) * Math.cos(a);
@@ -933,45 +933,48 @@
     const ctx = canvas.getContext("2d");
     ctx.scale(scale, scale);
 
-    // Background
-    const bgGrad = ctx.createLinearGradient(0, 0, width, height);
-    bgGrad.addColorStop(0, "#0b1118");
-    bgGrad.addColorStop(1, "#0f1e1b");
-    ctx.fillStyle = bgGrad;
+    // Background (Clean White + Liverpool Red Header Band)
+    ctx.fillStyle = "#f6f7f9";
     ctx.fillRect(0, 0, width, height);
 
+    const headerGrad = ctx.createLinearGradient(0, 0, width, headerH + 12);
+    headerGrad.addColorStop(0, "#c8102e");
+    headerGrad.addColorStop(1, "#9b0b22");
+    ctx.fillStyle = headerGrad;
+    ctx.fillRect(0, 0, width, pad + headerH - 12);
+
     // Header Title
-    ctx.fillStyle = "#10b981";
+    ctx.fillStyle = "#ffffff";
     ctx.font = "800 26px Pretendard, 'Noto Sans KR', sans-serif";
-    ctx.fillText("⚽ kickers FUTSAL", pad, pad + 28);
+    ctx.fillText("⚽ kickers FUTSAL", pad, pad + 26);
 
-    ctx.fillStyle = "#f1f5f9";
+    ctx.fillStyle = "rgba(255, 255, 255, 0.95)";
     ctx.font = "700 17px Pretendard, 'Noto Sans KR', sans-serif";
-    ctx.fillText(`${date} (06:00 - 08:00)`, pad, pad + 60);
+    ctx.fillText(`${date} (06:00 - 08:00)`, pad, pad + 56);
 
-    ctx.fillStyle = "#94a3b8";
+    ctx.fillStyle = "rgba(255, 255, 255, 0.85)";
     ctx.font = "500 14px Pretendard, 'Noto Sans KR', sans-serif";
-    ctx.fillText(`📍 ${stadium}  ·  총 ${totalPlayers}명 (${teamCount}팀)`, pad, pad + 84);
+    ctx.fillText(`📍 ${stadium}  ·  총 ${totalPlayers}명 (${teamCount}팀)`, pad, pad + 80);
 
-    const teamColors = ["#10b981", "#3b82f6", "#f59e0b"];
+    const teamColors = ["#059669", "#2563eb", "#d97706"];
     const teamFills = [
-      "rgba(16, 185, 129, 0.26)",
-      "rgba(59, 130, 246, 0.26)",
-      "rgba(245, 158, 11, 0.26)"
+      "rgba(5, 150, 105, 0.22)",
+      "rgba(37, 99, 235, 0.22)",
+      "rgba(217, 119, 6, 0.22)"
     ];
-    const startY = pad + headerH;
+    const startY = pad + headerH + 8;
 
     teams.forEach((team, idx) => {
       const x = pad + idx * (colW + colGap);
-      const accent = teamColors[idx] || "#10b981";
+      const accent = teamColors[idx] || "#059669";
       const fill = teamFills[idx] || teamFills[0];
 
       // Card container
       drawRoundedRect(ctx, x, startY, colW, cardH, 14);
-      ctx.fillStyle = "#16202d";
+      ctx.fillStyle = "#ffffff";
       ctx.fill();
       ctx.lineWidth = 1.5;
-      ctx.strokeStyle = "#263447";
+      ctx.strokeStyle = "#e2e8f0";
       ctx.stroke();
 
       // Top accent bar
@@ -983,7 +986,7 @@
       ctx.restore();
 
       // Team name & count (+ score if completed)
-      ctx.fillStyle = "#f8fafc";
+      ctx.fillStyle = "#111827";
       ctx.font = "800 18px Pretendard, 'Noto Sans KR', sans-serif";
       ctx.fillText(team.name, x + 16, startY + 34);
 
@@ -994,7 +997,7 @@
       ctx.fillText(rightLabel, x + colW - 16 - rightW, startY + 34);
 
       // Divider
-      ctx.strokeStyle = "#263447";
+      ctx.strokeStyle = "#e2e8f0";
       ctx.lineWidth = 1;
       ctx.beginPath();
       ctx.moveTo(x + 14, startY + cardHeadH - 6);
@@ -1007,10 +1010,10 @@
       const boxW = colW - 24;
       const boxH = radarBlockH - 10;
       drawRoundedRect(ctx, boxX, boxY, boxW, boxH, 10);
-      ctx.fillStyle = "#111924";
+      ctx.fillStyle = "#f8fafc";
       ctx.fill();
       ctx.lineWidth = 1;
-      ctx.strokeStyle = "#223042";
+      ctx.strokeStyle = "#e2e8f0";
       ctx.stroke();
 
       const tAvg = calcTeamAvgStats(team.players);
@@ -1031,7 +1034,7 @@
       );
 
       const infoX = boxX + (teamCount === 2 ? 116 : 104);
-      ctx.fillStyle = "#94a3b8";
+      ctx.fillStyle = "#64748b";
       ctx.font = "600 11px Pretendard, 'Noto Sans KR', sans-serif";
       ctx.fillText("팀 점수 (합계 / 평균)", infoX, boxY + 21);
 
@@ -1039,11 +1042,11 @@
       ctx.font = "800 13px Pretendard, 'Noto Sans KR', sans-serif";
       ctx.fillText(`${totalScore}점 (평균 ${avgScore}점)`, infoX, boxY + 39);
 
-      ctx.fillStyle = "#cbd5e1";
+      ctx.fillStyle = "#1e293b";
       ctx.font = "700 11px Pretendard, 'Noto Sans KR', sans-serif";
       ctx.fillText(`역량 평균 ${tAvg.totalAvg.toFixed(1)} / 50`, infoX, boxY + 59);
 
-      ctx.fillStyle = "#94a3b8";
+      ctx.fillStyle = "#64748b";
       ctx.font = "500 10.5px Pretendard, 'Noto Sans KR', sans-serif";
       ctx.fillText(`활동 ${tAvg.stamina.toFixed(1)} · 순발 ${tAvg.speed.toFixed(1)}`, infoX, boxY + 75);
       ctx.fillText(`공격 ${tAvg.attack.toFixed(1)} · 수비 ${tAvg.defense.toFixed(1)}`, infoX, boxY + 91);
@@ -1055,19 +1058,22 @@
         const py = startY + cardHeadH + radarBlockH + pIdx * rowH;
 
         drawRoundedRect(ctx, x + 12, py + 4, colW - 24, rowH - 8, 8);
-        ctx.fillStyle = "#111924";
+        ctx.fillStyle = "#f8fafc";
         ctx.fill();
+        ctx.lineWidth = 1;
+        ctx.strokeStyle = "#e2e8f0";
+        ctx.stroke();
 
-        ctx.fillStyle = "#64748b";
+        ctx.fillStyle = "#94a3b8";
         ctx.font = "700 13px Pretendard, 'Noto Sans KR', sans-serif";
         ctx.fillText(String(pIdx + 1), x + 24, py + 24);
 
-        ctx.fillStyle = "#f1f5f9";
+        ctx.fillStyle = "#111827";
         ctx.font = "700 15px Pretendard, 'Noto Sans KR', sans-serif";
         ctx.fillText(p.name, x + 46, py + 24);
 
         if (p.isGuest) {
-          ctx.fillStyle = "#f59e0b";
+          ctx.fillStyle = "#b45309";
           ctx.font = "700 12px Pretendard, 'Noto Sans KR', sans-serif";
           const gLabel = "게스트";
           const gw = ctx.measureText(gLabel).width;
@@ -1079,7 +1085,7 @@
     // Footer
     ctx.fillStyle = "#64748b";
     ctx.font = "500 12px Pretendard, 'Noto Sans KR', sans-serif";
-    ctx.fillText("kickers Futsal Club · 매주 토요일 06:00-08:00 모란구장", pad, height - 16);
+    ctx.fillText("kickers Futsal Club · 매주 토요일 06:00-08:00 모란구장", pad, height - 12);
 
     canvas.toBlob(blob => {
       if (!blob) return;
@@ -1688,7 +1694,7 @@
           <tr>
             <td style="color: var(--text-secondary);">${escapeHtml(item.date)}</td>
             <td>${isIncome ? '<span class="brand-badge">입금</span>' : '<span class="guest-tag">사용</span>'}</td>
-            <td style="font-weight: 700; color: ${isIncome ? "var(--accent-emerald)" : "#fda4af"};">${isIncome ? "+" : "-"}${fmt(item.amount)}</td>
+            <td style="font-weight: 700; color: ${isIncome ? "var(--team-a)" : "#dc2626"};">${isIncome ? "+" : "-"}${fmt(item.amount)}</td>
             <td style="white-space: normal; min-width: 140px;">${escapeHtml(item.memo)}</td>
             <td class="admin-only-cell"><button type="button" class="btn btn-danger btn-sm" data-delete-ledger="${escapeHtml(item.id)}">삭제</button></td>
           </tr>`;
