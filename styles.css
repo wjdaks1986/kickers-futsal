@@ -351,6 +351,71 @@ button, input, select, textarea {
   box-shadow: 0 0 0 3px rgba(200, 16, 46, 0.1);
 }
 
+/* Multi-select Checkbox Dropdown */
+.multi-select-wrap {
+  position: relative;
+  width: 100%;
+}
+
+.multi-select-trigger {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  cursor: pointer;
+  text-align: left;
+  background: #ffffff;
+}
+
+.multi-select-trigger span:first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.multi-select-menu {
+  display: none;
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  background: #ffffff;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  box-shadow: var(--shadow-md);
+  max-height: 240px;
+  overflow-y: auto;
+  z-index: 80;
+  padding: 6px;
+}
+
+.multi-select-menu.open {
+  display: block;
+}
+
+.multi-check-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  border-radius: 6px;
+  font-size: 0.85rem;
+  cursor: pointer;
+  user-select: none;
+}
+
+.multi-check-item:hover {
+  background: var(--bg-card-hover);
+}
+
+.multi-check-item input[type="checkbox"] {
+  accent-color: var(--lfc-red);
+  width: 16px;
+  height: 16px;
+  cursor: pointer;
+}
+
 .form-row {
   display: flex;
   flex-wrap: wrap;

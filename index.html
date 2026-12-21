@@ -348,9 +348,17 @@
               <label for="reqPlayerId" style="font-size: 0.78rem; color: var(--text-secondary); font-weight: 600;">신청자 (본인)</label>
               <select id="reqPlayerId" class="select" required></select>
             </div>
-            <div style="display: flex; flex-direction: column; gap: 4px; min-width: 140px; flex: 1;">
-              <label for="reqPartnerId" style="font-size: 0.78rem; color: var(--text-secondary); font-weight: 600;">함께 뛰고 싶은 팀원</label>
-              <select id="reqPartnerId" class="select" required></select>
+            <div style="display: flex; flex-direction: column; gap: 4px; min-width: 180px; flex: 1;">
+              <label style="font-size: 0.78rem; color: var(--text-secondary); font-weight: 600;">함께 뛰고 싶은 팀원 (복수 선택)</label>
+              <div class="multi-select-wrap" id="reqPartnerDropdown">
+                <button type="button" class="input multi-select-trigger" id="reqPartnerToggle" aria-expanded="false">
+                  <span id="reqPartnerLabel">-- 희망 팀원 선택 (복수 가능) --</span>
+                  <span style="font-size: 0.72rem; color: var(--text-secondary);">▼</span>
+                </button>
+                <div class="multi-select-menu" id="reqPartnerMenu">
+                  <div id="reqPartnerOptions"></div>
+                </div>
+              </div>
             </div>
           </div>
           <div class="form-row" style="gap: 8px;">

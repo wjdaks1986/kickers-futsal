@@ -561,6 +561,16 @@
     return [...regulars, ...ui.guests];
   }
 
+  function getRequestPairs(req) {
+    if (Array.isArray(req.partners) && req.partners.length > 0) {
+      return req.partners.map(p => ({ a: req.playerId, b: p.id }));
+    }
+    if (req.partnerId) {
+      return [{ a: req.playerId, b: req.partnerId }];
+    }
+    return [];
+  }
+
   // Run Balancer
   function runBalance(randomizeTies) {
     const participants = getSelectedParticipants();
@@ -571,7 +581,7 @@
     const matchDate = el.matchDate.value || getNextSaturday();
     const pairRequests = (persisted.teamRequests || [])
       .filter(r => r.date === matchDate)
-      .map(r => ({ a: r.playerId, b: r.partnerId }));
+      .flatMap(getRequestPairs);
     const balanced = window.TeamBalancer.balance(participants, ui.teamCount, randomizeTies, {
       pairRequests
     });
@@ -659,9 +669,10 @@
 
     const matchDate = el.matchDate.value || getNextSaturday();
     const participantIds = new Set(ui.currentTeams.flatMap(t => t.players.map(p => p.id)));
-    const activeReqCount = (persisted.teamRequests || []).filter(
-      r => r.date === matchDate && participantIds.has(r.playerId) && participantIds.has(r.partnerId)
-    ).length;
+    const activeReqCount = (persisted.teamRequests || []).filter(r => {
+      if (r.date !== matchDate || !participantIds.has(r.playerId)) return false;
+      return getRequestPairs(r).some(pr => participantIds.has(pr.b));
+    }).length;
 
     const scoreSummaryText = spreadInfo.isEqualSize
       ? `팀별 총점: ${spreadInfo.totals.join(" / ")}점`
@@ -2513,33 +2524,72 @@
       showToast("초기 데이터로 복원되었습니다.");
     });
 
-    // Team Assignment Request Form (배정 의견 신청)
+    // Team Assignment Request Form (배정 의견 신청 - 복수 선택 드롭다운)
+    const partnerToggle = document.getElementById("reqPartnerToggle");
+    const partnerMenu = document.getElementById("reqPartnerMenu");
+    const partnerDropdown = document.getElementById("reqPartnerDropdown");
+    const reqPlayerEl = document.getElementById("reqPlayerId");
+
+    if (partnerToggle && partnerMenu) {
+      partnerToggle.addEventListener("click", () => {
+        const open = partnerMenu.classList.toggle("open");
+        partnerToggle.setAttribute("aria-expanded", open ? "true" : "false");
+      });
+
+      document.addEventListener("click", e => {
+        if (partnerDropdown && !partnerDropdown.contains(e.target)) {
+          partnerMenu.classList.remove("open");
+          partnerToggle.setAttribute("aria-expanded", "false");
+        }
+      });
+
+      partnerMenu.addEventListener("change", () => {
+        updatePartnerDropdownLabel();
+      });
+    }
+
+    if (reqPlayerEl) {
+      reqPlayerEl.addEventListener("change", () => {
+        const selfId = reqPlayerEl.value;
+        document.querySelectorAll("[data-req-partner-cb]").forEach(cb => {
+          if (cb.value === selfId) cb.checked = false;
+        });
+        updatePartnerDropdownLabel();
+      });
+    }
+
     const teamRequestForm = document.getElementById("teamRequestForm");
     if (teamRequestForm) {
       teamRequestForm.addEventListener("submit", async e => {
         e.preventDefault();
         const dateEl = document.getElementById("reqMatchDate");
         const playerEl = document.getElementById("reqPlayerId");
-        const partnerEl = document.getElementById("reqPartnerId");
         const noteEl = document.getElementById("reqNote");
 
         const date = dateEl?.value || getNextSaturday();
         const playerId = playerEl?.value;
-        const partnerId = partnerEl?.value;
         const note = (noteEl?.value || "").trim();
+        const partnerIds = Array.from(
+          document.querySelectorAll("[data-req-partner-cb]:checked")
+        )
+          .map(cb => cb.value)
+          .filter(id => id && id !== playerId);
 
-        if (!playerId || !partnerId) {
-          showToast("신청자와 희망 팀원을 모두 선택해 주세요.");
+        if (!playerId) {
+          showToast("신청자(본인)를 선택해 주세요.");
           return;
         }
-        if (playerId === partnerId) {
-          showToast("본인과 다른 팀원을 선택해 주세요.");
+        if (partnerIds.length === 0) {
+          showToast("함께 뛰고 싶은 팀원을 1명 이상 체크해 주세요.");
+          if (partnerMenu) partnerMenu.classList.add("open");
           return;
         }
 
         const playerObj = persisted.members.find(m => m.id === playerId);
-        const partnerObj = persisted.members.find(m => m.id === partnerId);
-        if (!playerObj || !partnerObj) return;
+        const partnerObjs = partnerIds
+          .map(id => persisted.members.find(m => m.id === id))
+          .filter(Boolean);
+        if (!playerObj || partnerObjs.length === 0) return;
 
         if (CLOUD_URL) {
           try {
@@ -2561,14 +2611,20 @@
           date,
           playerId: playerObj.id,
           playerName: playerObj.name,
-          partnerId: partnerObj.id,
-          partnerName: partnerObj.name,
+          partners: partnerObjs.map(p => ({ id: p.id, name: p.name })),
+          partnerId: partnerObjs[0].id,
+          partnerName: partnerObjs.map(p => p.name).join(", "),
           note,
           createdAt: new Date().toISOString()
         });
 
         saveState();
         if (noteEl) noteEl.value = "";
+        document.querySelectorAll("[data-req-partner-cb]").forEach(cb => {
+          cb.checked = false;
+        });
+        updatePartnerDropdownLabel();
+        if (partnerMenu) partnerMenu.classList.remove("open");
         renderTeamRequests();
         showToast("팀 배정 의견이 등록되었습니다! (관리자만 확인 가능)");
       });
@@ -2588,10 +2644,25 @@
     }
   }
 
+  function updatePartnerDropdownLabel() {
+    const labelEl = document.getElementById("reqPartnerLabel");
+    if (!labelEl) return;
+    const checked = Array.from(document.querySelectorAll("[data-req-partner-cb]:checked"));
+    if (checked.length === 0) {
+      labelEl.textContent = "-- 희망 팀원 선택 (복수 가능) --";
+      labelEl.style.color = "var(--text-secondary)";
+      return;
+    }
+    const names = checked.map(cb => cb.dataset.name || "");
+    labelEl.style.color = "var(--text-primary)";
+    labelEl.textContent =
+      names.length <= 2 ? names.join(", ") : `${names[0]} 외 ${names.length - 1}명 (${names.length}명)`;
+  }
+
   function renderTeamRequestSelectors() {
     const playerEl = document.getElementById("reqPlayerId");
-    const partnerEl = document.getElementById("reqPartnerId");
-    if (!playerEl || !partnerEl) return;
+    const partnerOptionsEl = document.getElementById("reqPartnerOptions");
+    if (!playerEl || !partnerOptionsEl) return;
 
     const sorted = [...persisted.members].sort((a, b) => a.name.localeCompare(b.name, "ko"));
     const optionsHtml = sorted
@@ -2599,11 +2670,21 @@
       .join("");
 
     const prevPlayer = playerEl.value;
-    const prevPartner = partnerEl.value;
     playerEl.innerHTML = `<option value="">-- 신청자 선택 --</option>${optionsHtml}`;
-    partnerEl.innerHTML = `<option value="">-- 희망 팀원 선택 --</option>${optionsHtml}`;
     if (prevPlayer) playerEl.value = prevPlayer;
-    if (prevPartner) partnerEl.value = prevPartner;
+
+    const prevChecked = new Set(
+      Array.from(document.querySelectorAll("[data-req-partner-cb]:checked")).map(cb => cb.value)
+    );
+    partnerOptionsEl.innerHTML = sorted
+      .map(
+        m => `<label class="multi-check-item">
+          <input type="checkbox" data-req-partner-cb value="${escapeHtml(m.id)}" data-name="${escapeHtml(m.name)}" ${prevChecked.has(m.id) ? "checked" : ""} />
+          <span><strong>${escapeHtml(m.name)}</strong> <span style="font-size: 0.76rem; color: var(--text-secondary);">(${escapeHtml(m.position)})</span></span>
+        </label>`
+      )
+      .join("");
+    updatePartnerDropdownLabel();
   }
 
   function renderTeamRequests() {
@@ -2636,7 +2717,7 @@
               ${isCurrentDate ? `<span class="brand-badge">현재 편성 날짜</span>` : ""}
               <span style="font-size: 0.88rem; font-weight: 700; color: var(--lfc-red);">${escapeHtml(r.playerName)}</span>
               <span style="font-size: 0.82rem; color: var(--text-secondary);">↔</span>
-              <span style="font-size: 0.88rem; font-weight: 700; color: var(--text-primary);">${escapeHtml(r.partnerName)}</span>
+              <span style="font-size: 0.88rem; font-weight: 700; color: var(--text-primary);">${escapeHtml(Array.isArray(r.partners) ? r.partners.map(p => p.name).join(", ") : r.partnerName)}</span>
               <span style="font-size: 0.78rem; color: var(--text-secondary);">한팀 희망</span>
             </div>
             <div style="display: flex; align-items: center; gap: 8px;">
