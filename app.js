@@ -1161,6 +1161,10 @@
       replaceTargetId = latestMatches[duplicateIdx].id;
     }
 
+    const existingMatch = replaceTargetId
+      ? latestMatches.find(m => m.id === replaceTargetId)
+      : null;
+
     const matchRecord = {
       id: replaceTargetId || `match-${Date.now()}`,
       status,
@@ -1181,7 +1185,8 @@
         }))
       })),
       goals: status === "fixed" ? {} : goals,
-      assists: status === "fixed" ? {} : assists
+      assists: status === "fixed" ? {} : assists,
+      requests: existingMatch && Array.isArray(existingMatch.requests) ? existingMatch.requests : []
     };
 
     if (replaceTargetId) {
@@ -1345,9 +1350,61 @@
 
         const isFixed = match.status === "fixed";
         const isExpanded = ui.expandedMatchIds.has(match.id);
+        const requests = Array.isArray(match.requests) ? match.requests : [];
         const statusBadge = isFixed
           ? `<span class="guest-tag" style="padding: 2px 8px; font-size: 0.72rem;">⏳ 팀 픽스 (결과 대기)</span>`
           : `<span class="brand-badge">✅ 경기 완료</span>`;
+        const requestCountBadge =
+          ui.isAdmin && requests.length > 0
+            ? `<span class="role-tag" style="padding: 2px 8px; font-size: 0.72rem;">💬 배정요청 ${requests.length}건</span>`
+            : "";
+
+        const adminRequestsListHtml = ui.isAdmin
+          ? requests.length > 0
+            ? `<div style="display: flex; flex-direction: column; gap: 6px; margin-top: 8px;">
+                ${requests
+                  .map(req => {
+                    const timeStr = req.createdAt
+                      ? new Date(req.createdAt).toLocaleString("ko-KR", {
+                          month: "2-digit",
+                          day: "2-digit",
+                          hour: "2-digit",
+                          minute: "2-digit"
+                        })
+                      : "";
+                    return `<div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; background: #ffffff; border: 1px solid var(--border-color); border-radius: 8px; padding: 7px 10px; font-size: 0.8rem;">
+                      <div style="min-width: 0;">
+                        <strong style="color: var(--lfc-red);">${escapeHtml(req.author || "익명")}</strong>
+                        <span style="color: var(--text-primary); margin-left: 6px;">${escapeHtml(req.text)}</span>
+                        ${timeStr ? `<span style="color: var(--text-muted); font-size: 0.72rem; margin-left: 6px;">(${escapeHtml(timeStr)})</span>` : ""}
+                      </div>
+                      <button type="button" class="btn btn-danger btn-sm" style="padding: 2px 7px; font-size: 0.72rem; flex-shrink: 0;" data-del-req="${escapeHtml(match.id)}" data-req-id="${escapeHtml(req.id)}">삭제</button>
+                    </div>`;
+                  })
+                  .join("")}
+              </div>`
+            : `<div style="font-size: 0.78rem; color: var(--text-muted); margin-top: 6px;">등록된 배정 요청이 없습니다.</div>`
+          : "";
+
+        const requestSectionHtml =
+          isFixed || (ui.isAdmin && requests.length > 0)
+            ? `<div style="margin-top: 12px; padding-top: 12px; border-top: 1px dashed var(--border-color);">
+                <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px; margin-bottom: 8px;">
+                  <strong style="font-size: 0.84rem; color: var(--text-primary);">💬 팀 배정 요청</strong>
+                  <span style="font-size: 0.74rem; color: var(--text-secondary);">🔒 등록된 요청은 관리자만 볼 수 있습니다</span>
+                </div>
+                ${
+                  isFixed
+                    ? `<div class="form-row" style="gap: 6px;">
+                        <input type="text" class="input" data-req-author="${escapeHtml(match.id)}" placeholder="본인 이름" style="width: 115px; padding: 6px 10px; font-size: 0.82rem;" />
+                        <input type="text" class="input" data-req-text="${escapeHtml(match.id)}" placeholder="예: 홍길동님과 한팀으로 뛰고 싶어요" style="flex: 1; min-width: 180px; padding: 6px 10px; font-size: 0.82rem;" />
+                        <button type="button" class="btn btn-primary btn-sm" data-submit-req="${escapeHtml(match.id)}">요청 등록</button>
+                      </div>`
+                    : ""
+                }
+                ${adminRequestsListHtml}
+              </div>`
+            : "";
 
         const teamResultSummary = match.teams
           .map(t => {
@@ -1365,6 +1422,7 @@
               <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
                 <strong style="font-size: 1.02rem;">📅 ${escapeHtml(match.date)}</strong>
                 ${statusBadge}
+                ${requestCountBadge}
                 <span style="font-size: 0.8rem; color: var(--text-secondary);">📍 ${escapeHtml(match.stadium)} (${escapeHtml(match.time)}) · <strong>${totalParticipants}명</strong></span>
               </div>
               <div style="margin-top: 6px; font-size: 0.86rem; display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
@@ -1384,13 +1442,14 @@
               }
             </div>
           </div>
-          <div class="history-details" style="display: ${isExpanded ? "block" : "none"};" onclick="event.stopPropagation();">
+          <div class="history-details" style="display: ${isExpanded ? "block" : "none"};">
             ${historyRadarHtml}
             <div class="history-teams">${teamsHtml}</div>
             <div style="margin-top: 10px; font-size: 0.82rem; color: var(--text-secondary); display: flex; flex-direction: column; gap: 4px;">
               <div>⚽ <strong>득점자:</strong> ${isFixed ? "경기 진행 후 결과를 입력해 주세요." : goalSummary}</div>
               ${!isFixed ? `<div>🎯 <strong>도움:</strong> ${assistSummary}</div>` : ""}
             </div>
+            ${requestSectionHtml}
           </div>
         </div>`;
       })
@@ -2024,7 +2083,75 @@
       });
     }
 
+    async function submitMatchRequest(matchId) {
+      const authorEl = el.historyList.querySelector(`[data-req-author="${CSS.escape(matchId)}"]`);
+      const textEl = el.historyList.querySelector(`[data-req-text="${CSS.escape(matchId)}"]`);
+      const author = (authorEl?.value || "").trim();
+      const text = (textEl?.value || "").trim();
+
+      if (!author) {
+        showToast("본인 이름을 입력해 주세요.");
+        authorEl?.focus();
+        return;
+      }
+      if (!text) {
+        showToast("배정 요청 내용을 입력해 주세요.");
+        textEl?.focus();
+        return;
+      }
+
+      // 저장 직전 클라우드 최신 목록 반영 (다른 사람 요청/편성 덮어쓰기 방지)
+      if (CLOUD_URL) {
+        try {
+          const res = await fetch(`${CLOUD_URL}/kickers.json?t=${Date.now()}`);
+          if (res.ok) {
+            const data = await res.json();
+            if (data && Array.isArray(data.matches)) {
+              persisted.matches = data.matches;
+            }
+          }
+        } catch (err) {
+          console.warn("Request pre-sync failed:", err);
+        }
+      }
+
+      const match = persisted.matches.find(m => m.id === matchId);
+      if (!match) {
+        showToast("해당 경기 기록을 찾을 수 없습니다.");
+        return;
+      }
+      if (!Array.isArray(match.requests)) match.requests = [];
+      match.requests.push({
+        id: `req-${Date.now()}`,
+        author,
+        text,
+        createdAt: new Date().toISOString()
+      });
+
+      saveState();
+      renderHistory();
+      showToast("팀 배정 요청이 관리자에게 전달되었습니다.");
+    }
+
     el.historyList.addEventListener("click", e => {
+      const submitReqBtn = e.target.closest("[data-submit-req]");
+      if (submitReqBtn) {
+        submitMatchRequest(submitReqBtn.dataset.submitReq);
+        return;
+      }
+      const delReqBtn = e.target.closest("[data-del-req]");
+      if (delReqBtn) {
+        if (!ui.isAdmin) return;
+        const matchId = delReqBtn.dataset.delReq;
+        const reqId = delReqBtn.dataset.reqId;
+        const match = persisted.matches.find(m => m.id === matchId);
+        if (!match || !Array.isArray(match.requests)) return;
+        match.requests = match.requests.filter(r => r.id !== reqId);
+        saveState();
+        renderHistory();
+        showToast("배정 요청을 삭제했습니다.");
+        return;
+      }
       const exportBtn = e.target.closest("[data-export-match]");
       if (exportBtn) {
         const m = persisted.matches.find(x => x.id === exportBtn.dataset.exportMatch);
@@ -2055,11 +2182,18 @@
       }
 
       const card = e.target.closest("[data-toggle-history]");
-      if (card) {
+      if (card && !e.target.closest(".history-details")) {
         const mid = card.dataset.toggleHistory;
         if (ui.expandedMatchIds.has(mid)) ui.expandedMatchIds.delete(mid);
         else ui.expandedMatchIds.add(mid);
         renderHistory();
+      }
+    });
+
+    el.historyList.addEventListener("keydown", e => {
+      if (e.key === "Enter" && e.target.matches("[data-req-text]")) {
+        e.preventDefault();
+        submitMatchRequest(e.target.dataset.reqText);
       }
     });
 
