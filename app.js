@@ -51,7 +51,7 @@
       });
     } else if (d.paid && d.paid["2027"] && typeof d.paid["2027"] === "object") {
       Object.entries(d.paid["2027"]).forEach(([k, v]) => {
-        if (v === true) paid2027[k] = 60000;
+        if (v === true) paid2027[k] = 70000;
         else if (Number(v) > 0) paid2027[k] = Number(v);
       });
     }
@@ -1218,7 +1218,11 @@
       })),
       goals: status === "fixed" ? {} : goals,
       assists: status === "fixed" ? {} : assists,
-      requests: existingMatch && Array.isArray(existingMatch.requests) ? existingMatch.requests : []
+      requests: existingMatch && Array.isArray(existingMatch.requests) ? existingMatch.requests : [],
+      momVotes:
+        existingMatch && existingMatch.momVotes && typeof existingMatch.momVotes === "object"
+          ? existingMatch.momVotes
+          : {}
     };
 
     if (replaceTargetId) {
@@ -1391,6 +1395,89 @@
             ? `<span class="role-tag" style="padding: 2px 8px; font-size: 0.72rem;">💬 배정요청 ${requests.length}건</span>`
             : "";
 
+        const momVotesObj = match.momVotes && typeof match.momVotes === "object" ? match.momVotes : {};
+        const momVoteEntries = Object.entries(momVotesObj);
+        const momCountBadge =
+          ui.isAdmin && momVoteEntries.length > 0
+            ? `<span class="guest-tag" style="padding: 2px 8px; font-size: 0.72rem;">🏆 MOM 투표 ${momVoteEntries.length}명</span>`
+            : "";
+
+        const matchParticipants = match.teams
+          .flatMap(t => t.players)
+          .sort((a, b) => a.name.localeCompare(b.name, "ko"));
+        const momOptionHtml = matchParticipants
+          .map(p => `<option value="${escapeHtml(p.id)}">${escapeHtml(p.name)}${p.isGuest ? " (게)" : ""}</option>`)
+          .join("");
+
+        const adminMomSummaryHtml = ui.isAdmin
+          ? (() => {
+              if (momVoteEntries.length === 0) {
+                return `<div style="font-size: 0.78rem; color: var(--text-muted); margin-top: 6px;">아직 등록된 MOM 투표가 없습니다.</div>`;
+              }
+              const tally = {};
+              momVoteEntries.forEach(([, v]) => {
+                if (!v || !v.targetId) return;
+                if (!tally[v.targetId]) tally[v.targetId] = { name: v.targetName || "선수", count: 0 };
+                tally[v.targetId].count += 1;
+              });
+              const ranking = Object.values(tally).sort((a, b) => b.count - a.count);
+              const medals = ["🥇", "🥈", "🥉"];
+              const rankingText = ranking
+                .map((r, i) => `${medals[i] || "•"} <strong>${escapeHtml(r.name)}</strong> ${r.count}표`)
+                .join(" · ");
+
+              const detailRows = momVoteEntries
+                .map(([voterId, v]) => {
+                  const timeStr = v.votedAt
+                    ? new Date(v.votedAt).toLocaleString("ko-KR", {
+                        month: "2-digit",
+                        day: "2-digit",
+                        hour: "2-digit",
+                        minute: "2-digit"
+                      })
+                    : "";
+                  return `<div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; background: #ffffff; border: 1px solid var(--border-color); border-radius: 6px; padding: 5px 9px; font-size: 0.78rem;">
+                    <div>
+                      <strong style="color: var(--lfc-red);">${escapeHtml(v.voterName || "선수")}</strong>
+                      <span style="color: var(--text-secondary); margin: 0 4px;">→</span>
+                      <strong>${escapeHtml(v.targetName || "선수")}</strong>
+                      ${timeStr ? `<span style="color: var(--text-muted); font-size: 0.7rem; margin-left: 6px;">(${escapeHtml(timeStr)})</span>` : ""}
+                    </div>
+                    <button type="button" class="btn btn-danger btn-sm" style="padding: 1px 6px; font-size: 0.7rem;" data-del-mom-vote="${escapeHtml(match.id)}" data-voter-id="${escapeHtml(voterId)}">삭제</button>
+                  </div>`;
+                })
+                .join("");
+
+              return `
+                <div style="margin-top: 8px; padding: 8px 10px; background: var(--bg-card); border: 1px solid var(--border-color); border-radius: 8px;">
+                  <div style="font-size: 0.8rem; margin-bottom: 6px;">📊 <strong>득표 현황 (${momVoteEntries.length}명 참여):</strong> ${rankingText}</div>
+                  <div style="display: flex; flex-direction: column; gap: 4px;">${detailRows}</div>
+                </div>`;
+            })()
+          : "";
+
+        const momSectionHtml =
+          matchParticipants.length >= 2
+            ? `<div style="margin-top: 12px; padding-top: 12px; border-top: 1px dashed var(--border-color);">
+                <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px; margin-bottom: 8px;">
+                  <strong style="font-size: 0.84rem; color: var(--text-primary);">🏆 오늘의 MOM 투표</strong>
+                  <span style="font-size: 0.74rem; color: var(--text-secondary);">🔒 투표 결과 및 투표 내역은 관리자만 확인할 수 있습니다</span>
+                </div>
+                <div class="form-row" style="gap: 6px;">
+                  <select class="select" data-mom-voter="${escapeHtml(match.id)}" style="min-width: 125px; padding: 6px 10px; font-size: 0.82rem;">
+                    <option value="">-- 본인 선택 --</option>
+                    ${momOptionHtml}
+                  </select>
+                  <select class="select" data-mom-target="${escapeHtml(match.id)}" style="min-width: 145px; flex: 1; padding: 6px 10px; font-size: 0.82rem;">
+                    <option value="">-- MOM 선수 선택 --</option>
+                    ${momOptionHtml}
+                  </select>
+                  <button type="button" class="btn btn-primary btn-sm" data-submit-mom="${escapeHtml(match.id)}">🏆 투표하기</button>
+                </div>
+                ${adminMomSummaryHtml}
+              </div>`
+            : "";
+
         const adminRequestsListHtml = ui.isAdmin
           ? requests.length > 0
             ? `<div style="display: flex; flex-direction: column; gap: 6px; margin-top: 8px;">
@@ -1455,6 +1542,7 @@
                 <strong style="font-size: 1.02rem;">📅 ${escapeHtml(match.date)}</strong>
                 ${statusBadge}
                 ${requestCountBadge}
+                ${momCountBadge}
                 <span style="font-size: 0.8rem; color: var(--text-secondary);">📍 ${escapeHtml(match.stadium)} (${escapeHtml(match.time)}) · <strong>${totalParticipants}명</strong></span>
               </div>
               <div style="margin-top: 6px; font-size: 0.86rem; display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
@@ -1481,6 +1569,7 @@
               <div>⚽ <strong>득점자:</strong> ${isFixed ? "경기 진행 후 결과를 입력해 주세요." : goalSummary}</div>
               ${!isFixed ? `<div>🎯 <strong>도움:</strong> ${assistSummary}</div>` : ""}
             </div>
+            ${momSectionHtml}
             ${requestSectionHtml}
           </div>
         </div>`;
@@ -2165,7 +2254,83 @@
       showToast("팀 배정 요청이 관리자에게 전달되었습니다.");
     }
 
+    async function submitMomVote(matchId) {
+      const voterEl = el.historyList.querySelector(`[data-mom-voter="${CSS.escape(matchId)}"]`);
+      const targetEl = el.historyList.querySelector(`[data-mom-target="${CSS.escape(matchId)}"]`);
+      const voterId = voterEl?.value;
+      const targetId = targetEl?.value;
+
+      if (!voterId) {
+        showToast("본인 이름을 선택해 주세요.");
+        voterEl?.focus();
+        return;
+      }
+      if (!targetId) {
+        showToast("MOM 후보를 선택해 주세요.");
+        targetEl?.focus();
+        return;
+      }
+      if (voterId === targetId) {
+        showToast("본인에게는 투표할 수 없습니다.");
+        return;
+      }
+
+      if (CLOUD_URL) {
+        try {
+          const res = await fetch(`${CLOUD_URL}/kickers.json?t=${Date.now()}`);
+          if (res.ok) {
+            const data = await res.json();
+            if (data && Array.isArray(data.matches)) {
+              persisted.matches = data.matches;
+            }
+          }
+        } catch (err) {
+          console.warn("MOM pre-sync failed:", err);
+        }
+      }
+
+      const match = persisted.matches.find(m => m.id === matchId);
+      if (!match) {
+        showToast("해당 경기 기록을 찾을 수 없습니다.");
+        return;
+      }
+      const participants = match.teams.flatMap(t => t.players);
+      const voterObj = participants.find(p => p.id === voterId);
+      const targetObj = participants.find(p => p.id === targetId);
+      if (!voterObj || !targetObj) return;
+
+      if (!match.momVotes || typeof match.momVotes !== "object") match.momVotes = {};
+      match.momVotes[voterId] = {
+        voterName: voterObj.name,
+        targetId: targetObj.id,
+        targetName: targetObj.name,
+        votedAt: new Date().toISOString()
+      };
+
+      saveState();
+      renderHistory();
+      showToast("MOM 투표가 완료되었습니다! (관리자만 결과 확인 가능)");
+    }
+
     el.historyList.addEventListener("click", e => {
+      const submitMomBtn = e.target.closest("[data-submit-mom]");
+      if (submitMomBtn) {
+        submitMomVote(submitMomBtn.dataset.submitMom);
+        return;
+      }
+      const delMomBtn = e.target.closest("[data-del-mom-vote]");
+      if (delMomBtn) {
+        if (!ui.isAdmin) return;
+        const matchId = delMomBtn.dataset.delMomVote;
+        const voterId = delMomBtn.dataset.voterId;
+        const match = persisted.matches.find(m => m.id === matchId);
+        if (!match || !match.momVotes) return;
+        delete match.momVotes[voterId];
+        saveState();
+        renderHistory();
+        showToast("MOM 투표 기록을 삭제했습니다.");
+        return;
+      }
       const submitReqBtn = e.target.closest("[data-submit-req]");
       if (submitReqBtn) {
         submitMatchRequest(submitReqBtn.dataset.submitReq);
@@ -2406,7 +2571,7 @@
         if (current > 0) {
           delete persisted.dues.paid2027[mid];
         } else {
-          persisted.dues.paid2027[mid] = 60000;
+          persisted.dues.paid2027[mid] = 70000;
         }
         saveState();
         renderDues();
