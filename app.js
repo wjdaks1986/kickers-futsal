@@ -185,7 +185,8 @@
     attendanceSearch: "",
     attendanceGrade: "ALL",
     statsSearch: "",
-    duesSearch: ""
+    duesSearch: "",
+    duesFilter: "all" // 'all' | 'paid' | 'unpaid'
   };
 
   // DOM Elements
@@ -1825,10 +1826,34 @@
 
     el.duesPaidSummaryLabel.textContent = `27년 납부: ${paid27Count}/${persisted.members.length}명 (${fmt(annual27Income)})`;
 
+    const unpaid27Count = persisted.members.length - paid27Count;
+    const duesFilterToggle = document.getElementById("duesFilterToggle");
+    if (duesFilterToggle) {
+      const btnAll = duesFilterToggle.querySelector('[data-dues-filter="all"]');
+      const btnPaid = duesFilterToggle.querySelector('[data-dues-filter="paid"]');
+      const btnUnpaid = duesFilterToggle.querySelector('[data-dues-filter="unpaid"]');
+      if (btnAll) btnAll.textContent = `전체 (${persisted.members.length})`;
+      if (btnPaid) btnPaid.textContent = `납부자 (${paid27Count})`;
+      if (btnUnpaid) btnUnpaid.textContent = `미납부자 (${unpaid27Count})`;
+    }
+
     const query = ui.duesSearch.trim().toLowerCase();
     const sortedMembers = [...persisted.members]
-      .filter(m => !query || m.name.toLowerCase().includes(query) || (m.role && m.role.toLowerCase().includes(query)))
+      .filter(m => {
+        const matchesQuery =
+          !query || m.name.toLowerCase().includes(query) || (m.role && m.role.toLowerCase().includes(query));
+        if (!matchesQuery) return false;
+        const amt = Number(paid2027[m.id]) || 0;
+        if (ui.duesFilter === "paid") return amt > 0;
+        if (ui.duesFilter === "unpaid") return amt === 0;
+        return true;
+      })
       .sort((a, b) => a.name.localeCompare(b.name, "ko"));
+
+    if (sortedMembers.length === 0) {
+      el.duesMemberTableBody.innerHTML = `<tr><td colspan="4" class="empty-state">해당 조건의 회원이 없습니다.</td></tr>`;
+      return;
+    }
 
     el.duesMemberTableBody.innerHTML = sortedMembers
       .map((m, idx) => {
@@ -2545,6 +2570,18 @@
     if (el.duesSearch) {
       el.duesSearch.addEventListener("input", e => {
         ui.duesSearch = e.target.value;
+        renderDues();
+      });
+    }
+
+    const duesFilterToggle = document.getElementById("duesFilterToggle");
+    if (duesFilterToggle) {
+      duesFilterToggle.addEventListener("click", e => {
+        const btn = e.target.closest("[data-dues-filter]");
+        if (!btn) return;
+        ui.duesFilter = btn.dataset.duesFilter || "all";
+        duesFilterToggle.querySelectorAll("button").forEach(b => b.classList.remove("active"));
+        btn.classList.add("active");
         renderDues();
       });
     }
