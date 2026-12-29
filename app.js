@@ -2300,6 +2300,10 @@
       if (!voterObj || !targetObj) return;
 
       if (!match.momVotes || typeof match.momVotes !== "object") match.momVotes = {};
+      if (match.momVotes[voterId]) {
+        showToast("이미 투표를 완료하셨습니다. (1인 1회만 투표 가능)");
+        return;
+      }
       match.momVotes[voterId] = {
         voterName: voterObj.name,
         targetId: targetObj.id,
