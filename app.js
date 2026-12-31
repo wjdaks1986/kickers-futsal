@@ -178,6 +178,7 @@
     selectedMemberIds: new Set(),
     guests: [], // { id, name, gradeId, score, isGuest: true }
     currentTeams: null, // [{ name, score, players }]
+    drinkDuty: null, // { mode: 'officers' | 'random', assignees: [{ id, name, role }] }
     currentGoals: {}, // { playerId: number }
     currentAssists: {}, // { playerId: number }
     editingMatchId: null,
@@ -572,6 +573,23 @@
     return [];
   }
 
+  function pickDrinkDuty(participants) {
+    const regulars = (participants || []).filter(p => !p.isGuest);
+    if (regulars.length === 0) return null;
+    const officers = regulars.filter(p => p.role === "회장" || p.role === "총무");
+    if (officers.length > 0) {
+      return {
+        mode: "officers",
+        assignees: officers.map(o => ({ id: o.id, name: o.name, role: o.role || "" }))
+      };
+    }
+    const pick = regulars[Math.floor(Math.random() * regulars.length)];
+    return {
+      mode: "random",
+      assignees: [{ id: pick.id, name: pick.name, role: pick.role || "" }]
+    };
+  }
+
   // Run Balancer
   function runBalance(randomizeTies) {
     const participants = getSelectedParticipants();
@@ -587,6 +605,7 @@
       pairRequests
     });
     ui.currentTeams = balanced;
+    ui.drinkDuty = pickDrinkDuty(participants);
     ui.currentGoals = {};
     ui.currentAssists = {};
     renderTeams();
@@ -762,7 +781,33 @@
       })
       .join("");
 
-    el.teamsOutputArea.innerHTML = summaryHtml + comparisonRadarHtml + `<div class="teams-container">${teamCardsHtml}</div>`;
+    const drinkDutyHtml = ui.drinkDuty && ui.drinkDuty.assignees?.length
+      ? (() => {
+          const namesText = ui.drinkDuty.assignees
+            .map(a => `${a.role ? `[${escapeHtml(a.role)}] ` : ""}${escapeHtml(a.name)}`)
+            .join(" · ");
+          const descText =
+            ui.drinkDuty.mode === "officers"
+              ? "회장/총무 참석으로 자동 선정"
+              : "회장·총무 미참으로 정회원 중 랜덤 선정";
+          const rerollBtn =
+            ui.drinkDuty.mode === "random" && ui.isAdmin
+              ? `<button type="button" class="btn btn-sm" data-reroll-drink>🎲 다시 뽑기</button>`
+              : "";
+          return `
+          <div style="margin-top: 12px; background: var(--bg-card); border: 1px solid var(--border-color); border-radius: 10px; padding: 10px 14px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px;">
+            <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+              <strong style="font-size: 0.88rem;">🥤 물/음료 준비 담당</strong>
+              <span class="brand-badge" style="font-size: 0.8rem; padding: 3px 10px;">${namesText}</span>
+              <span style="font-size: 0.76rem; color: var(--text-secondary);">(${descText})</span>
+            </div>
+            ${rerollBtn}
+          </div>`;
+        })()
+      : "";
+
+    el.teamsOutputArea.innerHTML =
+      summaryHtml + comparisonRadarHtml + `<div class="teams-container">${teamCardsHtml}</div>` + drinkDutyHtml;
     if (ui.isAdmin) renderFixPanel();
   }
 
@@ -835,6 +880,13 @@
       lines.push("");
     });
 
+    if (matchObj.drinkDuty && Array.isArray(matchObj.drinkDuty.assignees) && matchObj.drinkDuty.assignees.length > 0) {
+      const dutyText = matchObj.drinkDuty.assignees
+        .map(a => `${a.role ? `[${a.role}] ` : ""}${a.name}`)
+        .join(", ");
+      lines.push(`🥤 물/음료 준비: ${dutyText}`);
+    }
+
     const text = lines.join("\n").trim();
     if (navigator.clipboard && navigator.clipboard.writeText) {
       navigator.clipboard.writeText(text).then(
@@ -852,6 +904,7 @@
       date: el.matchDate.value || getNextSaturday(),
       stadium: el.matchStadium.value.trim() || clubInfo.stadium,
       teams: ui.currentTeams,
+      drinkDuty: ui.drinkDuty,
       status: "fixed"
     });
   }
@@ -1219,6 +1272,7 @@
       })),
       goals: status === "fixed" ? {} : goals,
       assists: status === "fixed" ? {} : assists,
+      drinkDuty: ui.drinkDuty || null,
       requests: existingMatch && Array.isArray(existingMatch.requests) ? existingMatch.requests : [],
       momVotes:
         existingMatch && existingMatch.momVotes && typeof existingMatch.momVotes === "object"
@@ -1242,6 +1296,7 @@
     // Reset current builder draft
     ui.editingMatchId = null;
     ui.currentTeams = null;
+    ui.drinkDuty = null;
     ui.currentGoals = {};
     ui.currentAssists = {};
     el.matchMemo.value = "";
@@ -1288,6 +1343,7 @@
       score: Number(t.score) || 0,
       players: t.players.map(p => ({ ...p }))
     }));
+    ui.drinkDuty = match.drinkDuty || pickDrinkDuty(getSelectedParticipants());
     ui.currentGoals = { ...(match.goals || {}) };
     ui.currentAssists = { ...(match.assists || {}) };
 
@@ -1304,6 +1360,7 @@
   function cancelEditMatch() {
     ui.editingMatchId = null;
     ui.currentTeams = null;
+    ui.drinkDuty = null;
     ui.currentGoals = {};
     ui.currentAssists = {};
     el.matchMemo.value = "";
@@ -1567,6 +1624,13 @@
             ${historyRadarHtml}
             <div class="history-teams">${teamsHtml}</div>
             <div style="margin-top: 10px; font-size: 0.82rem; color: var(--text-secondary); display: flex; flex-direction: column; gap: 4px;">
+              ${
+                match.drinkDuty && Array.isArray(match.drinkDuty.assignees) && match.drinkDuty.assignees.length > 0
+                  ? `<div>🥤 <strong>물/음료 준비:</strong> ${match.drinkDuty.assignees
+                      .map(a => `${a.role ? `[${escapeHtml(a.role)}] ` : ""}${escapeHtml(a.name)}`)
+                      .join(" · ")}</div>`
+                  : ""
+              }
               <div>⚽ <strong>득점자:</strong> ${isFixed ? "경기 진행 후 결과를 입력해 주세요." : goalSummary}</div>
               ${!isFixed ? `<div>🎯 <strong>도움:</strong> ${assistSummary}</div>` : ""}
             </div>
@@ -2100,6 +2164,16 @@
 
     // Move or remove player from teams
     el.teamsOutputArea.addEventListener("click", e => {
+      const rerollBtn = e.target.closest("[data-reroll-drink]");
+      if (rerollBtn) {
+        if (!ui.isAdmin) return;
+        const participants = getSelectedParticipants();
+        ui.drinkDuty = pickDrinkDuty(participants);
+        renderTeams();
+        showToast("물/음료 준비 담당자를 다시 선정했습니다.");
+        return;
+      }
+
       const removeBtn = e.target.closest("[data-remove-from-team]");
       if (removeBtn && ui.currentTeams) {
         const tIdx = Number(removeBtn.dataset.removeFromTeam);
@@ -2113,6 +2187,9 @@
           }
           delete ui.currentGoals[removed.id];
           delete ui.currentAssists[removed.id];
+          if (ui.drinkDuty?.assignees?.some(a => a.id === removed.id)) {
+            ui.drinkDuty = pickDrinkDuty(getSelectedParticipants());
+          }
           renderAttendance();
           renderGuests();
           renderTeams();
